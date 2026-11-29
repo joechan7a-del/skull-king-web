@@ -998,6 +998,8 @@ input:focus { border-color: var(--gold); box-shadow: 0 0 0 3px rgba(237, 191, 89
 }
 .seat-card.special-slam .sk-card {
   animation: special-slam 1.28s cubic-bezier(0.2, 0.8, 0.25, 1);
+  animation-delay: var(--play-anim-delay, 0ms);
+  animation-fill-mode: both;
   transform-origin: center center;
   aspect-ratio: 784 / 1100;
   height: auto;
@@ -2759,6 +2761,8 @@ button, a, .btn, .btn-text, .sk-play, .sk-wrap, .seat-card, .code, input, .bid-g
 body.dragging-card { cursor: grabbing; }
 .seat.seat-arrive {
   animation: seat-arrive 0.42s ease-out;
+  animation-delay: var(--play-anim-delay, 0ms);
+  animation-fill-mode: both;
 }
 @keyframes seat-arrive {
   0% { transform: scale(0.92); }
@@ -3046,3 +3050,51 @@ body.dragging-card { cursor: grabbing; }
 @media (prefers-reduced-motion: reduce) {
   .seat-card.special-slam .sk-card { animation: none; }
 }
+
+
+/* Accounts, coins, and friends (c31) */
+.coin-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: rgba(237, 191, 89, 0.18);
+  color: #f3d48a;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  white-space: nowrap;
+}
+.account-bar {
+  width: min(100%, 420px);
+  margin: 0 auto 14px;
+  padding: 14px 16px;
+  border-radius: 16px;
+  background: rgba(18, 14, 10, 0.45);
+  border: 1px solid rgba(237, 191, 89, 0.18);
+}
+.account-bar h3 { margin: 0 0 6px; font-size: 16px; }
+.account-bar .field-label { margin-top: 8px; }
+.account-bar input { width: 100%; padding: 11px 14px; margin-bottom: 4px; }
+.account-who { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.account-name { font-weight: 700; }
+.account-actions { display: flex; gap: 8px; margin-top: 10px; }
+.account-actions .btn { flex: 1; min-height: 44px; }
+.friends-panel { width: min(100%, 420px); margin: 0 auto 16px; }
+.home .friends-panel { margin-top: 4px; }
+.friend-list { display: flex; flex-direction: column; gap: 8px; margin-bottom: 10px; }
+.friend-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.friend-meta { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.friend-on, .friend-off {
+  font-size: 11px;
+  font-weight: 700;
+  padding: 1px 6px;
+  border-radius: 999px;
+}
+.friend-on { background: rgba(80, 180, 110, 0.25); color: #8ee0a4; }
+.friend-off { background: rgba(255,255,255,0.08); color: #b8b0a4; }
+.btn-tiny { min-height: 36px !important; padding: 0 10px !important; font-size: 13px; }
+.coin-award { margin-top: 8px; font-weight: 600; color: #f3d48a; }
+.table-header .coin-chip { margin-top: 2px; }
+.topbar-right .coin-chip, .home-tools .coin-chip { margin-right: 4px; }

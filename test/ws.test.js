@@ -96,15 +96,13 @@ test("two browsers can open a room, bid together, and play a legal trick", async
   guest.send({ type: "ready", ready: true });
   await guestReady;
 
-  const fill = host.wait((m) => m.type === "state" && m.aiFill === false);
-  host.send({ type: "setAiFill", enabled: false });
-  await fill;
-
   const hostBidPhase = host.wait((m) => m.type === "state" && m.phase === "bidding");
   const guestBidPhase = guest.wait((m) => m.type === "state" && m.phase === "bidding");
   host.send({ type: "startGame" });
   await hostBidPhase;
   await guestBidPhase;
+  assert.equal(host.latest.players.length, 5);
+  assert.equal(host.latest.players.filter((p) => p.isAI).length, 3);
   assert.equal(host.latest.myHand.length, 6);
   assert.equal(guest.latest.myHand.length, 6);
   assert.notEqual(host.latest.myHand[0].id, guest.latest.myHand[0].id);
@@ -128,26 +126,97 @@ test("two browsers can open a room, bid together, and play a legal trick", async
   await guestPlaying;
   assert.equal(host.latest.bidsRevealed, true);
 
-  // Match-start lead is a random draw; later 局 stay official. Play whoever is on turn.
-  const leader = guest.latest.isMyTurn ? guest : host;
-  const follower = guest.latest.isMyTurn ? host : guest;
-  assert.equal(leader.latest.isMyTurn, true);
-  assert.equal(follower.latest.isMyTurn, false);
-  const afterLeadH = host.wait((m) => m.type === "state");
-  const afterLeadG = guest.wait((m) => m.type === "state");
-  playCard(leader);
-  await afterLeadH;
-  await afterLeadG;
-  assert.equal(follower.latest.isMyTurn, true);
-
-  const afterFollowH = host.wait((m) => m.type === "state" && (m.phase === "trickResult" || m.phase === "roundResult"));
-  const afterFollowG = guest.wait((m) => m.type === "state" && (m.phase === "trickResult" || m.phase === "roundResult"));
-  playCard(follower);
-  await afterFollowH;
-  await afterFollowG;
+  // Five-player table: humans play when it is their turn; AI fills the rest.
+  const deadline = Date.now() + 25000;
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+  while (!["trickResult", "roundResult"].includes(host.latest.phase) &&
+         !["trickResult", "roundResult"].includes(guest.latest.phase)) {
+    if (Date.now() > deadline) throw new Error("timed out waiting for the first trick to finish");
+    if (host.latest.isMyTurn) {
+      const nextH = host.wait((m) => m.type === "state", 8000);
+      const nextG = guest.wait((m) => m.type === "state", 8000);
+      playCard(host);
+      await nextH;
+      await nextG;
+    } else if (guest.latest.isMyTurn) {
+      const nextH = host.wait((m) => m.type === "state", 8000);
+      const nextG = guest.wait((m) => m.type === "state", 8000);
+      playCard(guest);
+      await nextH;
+      await nextG;
+    } else {
+      await Promise.race([
+        host.wait((m) => m.type === "state", 8000),
+        guest.wait((m) => m.type === "state", 8000),
+      ]);
+      await sleep(40);
+    }
+  }
   assert.ok(["trickResult", "roundResult"].includes(host.latest.phase));
   assert.ok(
     /贏咗呢個回合|作廢|食咗呢個回合/.test(host.latest.statusMessage || "")
     || host.latest.phase === "roundResult",
   );
 });
+
+async function register(port, name, password) {
+  const res = await fetch(`http://127.0.0.1:${port}/api/register`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ name, password }),
+  });
+  const data = await res.json();
+  assert.equal(res.ok, true, data.error || "register failed");
+  return data;
+}
+
+test("logged-in friends can see online status and join a lobby by invite", async (t) => {
+  await start(0, "127.0.0.1");
+  const { port } = server.address();
+  const url = `ws://127.0.0.1:${port}/ws`;
+  const a = await register(port, "邀請人", "pass123");
+  const b = await register(port, "被邀請", "pass123");
+
+  const host = await open(url);
+  const guest = await open(url);
+  t.after(async () => {
+    host.close();
+    guest.close();
+    await new Promise((resolve) => server.close(() => resolve()));
+  });
+
+  const hostAcct = host.wait((m) => m.type === "account" && m.account?.name === "邀請人");
+  const guestAcct = guest.wait((m) => m.type === "account" && m.account?.name === "被邀請");
+  host.send({ type: "auth", token: a.token });
+  guest.send({ type: "auth", token: b.token });
+  await hostAcct;
+  await guestAcct;
+
+  const hostFriends = host.wait((m) => m.type === "account" && (m.friends || []).some((f) => f.name === "被邀請"));
+  host.send({ type: "addFriend", name: "被邀請" });
+  const withFriend = await hostFriends;
+  const row = withFriend.friends.find((f) => f.name === "被邀請");
+  assert.equal(row.online, true);
+
+  const hostWelcome = host.wait((m) => m.type === "welcome");
+  host.send({ type: "createRoom", name: "邀請人", accountToken: a.token });
+  const welcome = await hostWelcome;
+  assert.ok(welcome.code);
+
+  const invited = guest.wait((m) => m.type === "invite" && m.code === welcome.code);
+  host.send({ type: "inviteFriend", friendId: row.id, accountToken: a.token });
+  const inv = await invited;
+  assert.equal(inv.fromName, "邀請人");
+
+  const guestWelcome = guest.wait((m) => m.type === "welcome");
+  const lobbyTwo = host.wait((m) => m.type === "state" && m.lobbyPlayers?.length === 2);
+  guest.send({ type: "acceptInvite", code: inv.code, name: "被邀請", accountToken: b.token });
+  await guestWelcome;
+  const lobby = await lobbyTwo;
+  assert.equal(lobby.lobbyPlayers.length, 2);
+  assert.equal(aiFillPreview(lobby), 3);
+});
+
+function aiFillPreview(view) {
+  return (view.previewAI || []).length;
+}

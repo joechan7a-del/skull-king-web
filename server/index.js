@@ -5,6 +5,7 @@ import { fileURLToPath } from "node:url";
 import express from "express";
 import { WebSocketServer } from "ws";
 import { RoomManager } from "./rooms.js";
+import { createMemoryService, openAccountService } from "./accounts.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(__dirname, "..");
@@ -12,11 +13,28 @@ const PORT = Number(process.env.PORT) || 3000;
 const HOST = process.env.HOST || "0.0.0.0";
 
 const app = express();
-const rooms = new RoomManager();
+export let accounts = createMemoryService();
+export const rooms = new RoomManager({ accounts });
+
+/** accountId -> Set<ws> */
+const online = new Map();
+/** accountId -> { code, fromName, fromAccountId, at } */
+const pendingInvites = new Map();
 
 app.disable("x-powered-by");
 app.use(express.json({ limit: "32kb" }));
 app.use(express.static(path.join(ROOT, "public"), { extensions: ["html"] }));
+
+function bearerToken(req) {
+  const h = req.headers.authorization || "";
+  const m = /^Bearer\s+(\S+)/i.exec(h);
+  if (m) return m[1];
+  return req.body?.token || req.query?.token || "";
+}
+
+function sendAccount(res, status, payload) {
+  res.status(status).json(payload);
+}
 
 app.get("/api/health", (_req, res) => {
   res.json({ ok: true, name: "骷髏王" });
@@ -30,6 +48,73 @@ app.get("/api/info", (_req, res) => {
   });
 });
 
+app.post("/api/register", async (req, res) => {
+  try {
+    const result = await accounts.register(req.body?.name, req.body?.password);
+    if (result.error) return sendAccount(res, 400, { error: result.error });
+    sendAccount(res, 200, { token: result.token, account: result.account });
+  } catch (err) {
+    console.error("register failed");
+    sendAccount(res, 500, { error: "伺服器出咗問題，請稍後再試。" });
+  }
+});
+
+app.post("/api/login", async (req, res) => {
+  try {
+    const result = await accounts.login(req.body?.name, req.body?.password);
+    if (result.error) return sendAccount(res, 401, { error: result.error });
+    sendAccount(res, 200, { token: result.token, account: result.account });
+  } catch (err) {
+    console.error("login failed");
+    sendAccount(res, 500, { error: "伺服器出咗問題，請稍後再試。" });
+  }
+});
+
+app.post("/api/logout", async (req, res) => {
+  try {
+    await accounts.logout(bearerToken(req));
+    sendAccount(res, 200, { ok: true });
+  } catch {
+    sendAccount(res, 200, { ok: true });
+  }
+});
+
+app.get("/api/me", async (req, res) => {
+  try {
+    const account = await accounts.accountForToken(bearerToken(req));
+    if (!account) return sendAccount(res, 401, { error: "請先登入。" });
+    sendAccount(res, 200, { account });
+  } catch {
+    sendAccount(res, 500, { error: "伺服器出咗問題，請稍後再試。" });
+  }
+});
+
+app.get("/api/friends", async (req, res) => {
+  try {
+    const account = await accounts.accountForToken(bearerToken(req));
+    if (!account) return sendAccount(res, 401, { error: "請先登入。" });
+    const friends = await friendsSnapshot(account.id);
+    sendAccount(res, 200, { friends });
+  } catch {
+    sendAccount(res, 500, { error: "伺服器出咗問題，請稍後再試。" });
+  }
+});
+
+app.post("/api/friends", async (req, res) => {
+  try {
+    const account = await accounts.accountForToken(bearerToken(req));
+    if (!account) return sendAccount(res, 401, { error: "請先登入。" });
+    const result = await accounts.addFriend(account.id, req.body?.name);
+    if (result.error) return sendAccount(res, 400, { error: result.error });
+    const friends = await friendsSnapshot(account.id);
+    sendAccount(res, 200, { ok: true, friend: result.friend, friends });
+    notifyFriendsChanged(account.id);
+    if (result.friend?.id) notifyFriendsChanged(result.friend.id);
+  } catch {
+    sendAccount(res, 500, { error: "伺服器出咗問題，請稍後再試。" });
+  }
+});
+
 // Shareable room links: /r/AB3K
 app.get("/r/:code", (_req, res) => {
   res.sendFile(path.join(ROOT, "public", "index.html"));
@@ -41,6 +126,7 @@ const wss = new WebSocketServer({ server, path: "/ws" });
 wss.on("connection", (ws) => {
   ws.playerId = null;
   ws.roomCode = null;
+  ws.accountId = null;
   ws.isAlive = true;
   ws.on("pong", () => {
     ws.isAlive = true;
@@ -54,32 +140,170 @@ wss.on("connection", (ws) => {
       rooms.sendError(ws, "訊息格式不正確。");
       return;
     }
-    try {
-      handle(ws, msg);
-    } catch (err) {
-      console.error(err);
-      rooms.sendError(ws, "伺服器出咗問題，請稍後再試。");
-    }
+    Promise.resolve()
+      .then(() => handle(ws, msg))
+      .catch((err) => {
+        console.error(err);
+        rooms.sendError(ws, "伺服器出咗問題，請稍後再試。");
+      });
   });
 
   ws.on("close", () => {
+    unbindAccount(ws);
     detach(ws);
   });
 });
 
-function handle(ws, msg) {
+function bindAccount(ws, accountId) {
+  if (ws.accountId && ws.accountId !== accountId) unbindAccount(ws);
+  ws.accountId = accountId || null;
+  if (!accountId) return;
+  let set = online.get(accountId);
+  if (!set) {
+    set = new Set();
+    online.set(accountId, set);
+  }
+  const wasOffline = set.size === 0;
+  set.add(ws);
+  if (wasOffline) notifyFriendsChanged(accountId);
+}
+
+function unbindAccount(ws) {
+  const accountId = ws.accountId;
+  if (!accountId) return;
+  const set = online.get(accountId);
+  if (set) {
+    set.delete(ws);
+    if (set.size === 0) online.delete(accountId);
+  }
+  ws.accountId = null;
+  if (!online.has(accountId)) notifyFriendsChanged(accountId);
+}
+
+export function isAccountOnline(accountId) {
+  return Boolean(accountId && online.get(accountId)?.size);
+}
+
+function socketsFor(accountId) {
+  return [...(online.get(accountId) || [])].filter((ws) => ws.readyState === 1);
+}
+
+async function friendsSnapshot(accountId) {
+  const list = await accounts.listFriends(accountId);
+  return list.map((f) => {
+    const seated = rooms.findRoomByAccount(f.id);
+    return {
+      id: f.id,
+      name: f.name,
+      online: isAccountOnline(f.id),
+      inRoom: Boolean(seated),
+      inGame: Boolean(seated?.room?.game),
+    };
+  });
+}
+
+async function sendFriendsTo(ws) {
+  if (!ws.accountId || ws.readyState !== 1) return;
+  const account = await accounts.getAccount(ws.accountId);
+  if (!account) return;
+  const friends = await friendsSnapshot(ws.accountId);
+  const invite = pendingInvites.get(ws.accountId) || null;
+  rooms.send(ws, { type: "account", account, friends, invite });
+}
+
+function notifyFriendsChanged(accountId) {
+  for (const ws of socketsFor(accountId)) sendFriendsTo(ws).catch(() => {});
+  accounts.listFriends(accountId).then((list) => {
+    for (const f of list) {
+      for (const ws of socketsFor(f.id)) sendFriendsTo(ws).catch(() => {});
+    }
+  }).catch(() => {});
+}
+
+async function accountFromMessage(ws, msg) {
+  if (ws.accountId) return accounts.getAccount(ws.accountId);
+  const token = msg?.accountToken || msg?.token;
+  if (!token) return null;
+  const account = await accounts.accountForToken(token);
+  if (account) bindAccount(ws, account.id);
+  return account;
+}
+
+async function handle(ws, msg) {
   const type = msg?.type;
-  if (type === "createRoom") {
-    detach(ws);
-    const { room, player } = rooms.createRoom({ name: msg.name });
-    attach(ws, room, player);
-    rooms.send(ws, { type: "welcome", token: player.token, playerId: player.id, code: room.code });
-    rooms.broadcast(room);
+
+  if (type === "auth") {
+    const account = await accounts.accountForToken(msg.token);
+    if (!account) return rooms.sendError(ws, "請先登入。");
+    bindAccount(ws, account.id);
+    await sendFriendsTo(ws);
     return;
   }
-  if (type === "joinRoom") {
+  if (type === "logoutAccount") {
+    if (msg.token) await accounts.logout(msg.token);
+    unbindAccount(ws);
+    rooms.send(ws, { type: "account", account: null, friends: [], invite: null });
+    return;
+  }
+  if (type === "addFriend") {
+    const me = await accountFromMessage(ws, msg);
+    if (!me) return rooms.sendError(ws, "請先登入先可以加好友。");
+    const result = await accounts.addFriend(me.id, msg.name);
+    if (result.error) return rooms.sendError(ws, result.error);
+    notifyFriendsChanged(me.id);
+    if (result.friend?.id) notifyFriendsChanged(result.friend.id);
+    await sendFriendsTo(ws);
+    return;
+  }
+  if (type === "listFriends") {
+    const me = await accountFromMessage(ws, msg);
+    if (!me) return rooms.sendError(ws, "請先登入先可以睇好友。");
+    await sendFriendsTo(ws);
+    return;
+  }
+  if (type === "inviteFriend") {
+    const me = await accountFromMessage(ws, msg);
+    if (!me) return rooms.sendError(ws, "請先登入先可以邀請好友。");
+    const seated = ws.roomCode ? rooms.rooms.get(ws.roomCode) : rooms.findRoomByAccount(me.id)?.room;
+    if (!seated || seated.game) {
+      return rooms.sendError(ws, "請先開房（大廳），再邀請好友入嚟一齊玩。");
+    }
+    const human = seated.humans.find((h) => h.id === ws.playerId || h.accountId === me.id);
+    if (!human) return rooms.sendError(ws, "請先開房或者加入房間。");
+    if (seated.humans.length >= seated.seats) return rooms.sendError(ws, "房間已滿。");
+    const friends = await accounts.listFriends(me.id);
+    const friend = friends.find((f) => f.id === msg.friendId || f.name === msg.name);
+    if (!friend) return rooms.sendError(ws, "只可以邀請你嘅好友。");
+    if (!isAccountOnline(friend.id)) return rooms.sendError(ws, "呢位好友而家唔喺線。");
+    const friendSeat = rooms.findRoomByAccount(friend.id);
+    if (friendSeat?.room?.game) return rooms.sendError(ws, "呢位好友而家打緊第二場。");
+    pendingInvites.set(friend.id, {
+      code: seated.code,
+      fromName: human.name || me.name,
+      fromAccountId: me.id,
+      at: Date.now(),
+    });
+    const payload = { type: "invite", code: seated.code, fromName: human.name || me.name };
+    for (const sock of socketsFor(friend.id)) rooms.send(sock, payload);
+    rooms.send(ws, { type: "inviteSent", name: friend.name, code: seated.code });
+    return;
+  }
+  if (type === "acceptInvite") {
+    const me = await accountFromMessage(ws, msg);
+    if (!me) return rooms.sendError(ws, "請先登入。");
+    const invite = pendingInvites.get(me.id);
+    const code = msg.code || invite?.code;
+    if (!code) return rooms.sendError(ws, "冇得接受呢個邀請。");
+    pendingInvites.delete(me.id);
+    if (ws.roomCode && ws.roomCode !== code) {
+      const prev = rooms.rooms.get(ws.roomCode);
+      if (prev && !prev.game && ws.playerId) {
+        rooms.leave(prev, ws.playerId, { dropSeat: true });
+        rooms.broadcast(prev);
+      }
+    }
     detach(ws);
-    const result = rooms.joinRoom({ code: msg.code, name: msg.name, token: msg.token });
+    const result = rooms.joinRoom({ code, name: msg.name || me.name, accountId: me.id });
     if (result.error) return rooms.sendError(ws, result.error);
     attach(ws, result.room, result.player);
     rooms.send(ws, {
@@ -90,6 +314,49 @@ function handle(ws, msg) {
       reconnected: !!result.reconnected,
     });
     rooms.broadcast(result.room);
+    notifyFriendsChanged(me.id);
+    return;
+  }
+  if (type === "declineInvite") {
+    const me = await accountFromMessage(ws, msg);
+    if (me) pendingInvites.delete(me.id);
+    if (ws.accountId) await sendFriendsTo(ws);
+    return;
+  }
+
+  if (type === "createRoom") {
+    detach(ws);
+    const account = await accountFromMessage(ws, msg);
+    const { room, player } = rooms.createRoom({
+      name: msg.name || account?.name,
+      accountId: account?.id,
+    });
+    attach(ws, room, player);
+    rooms.send(ws, { type: "welcome", token: player.token, playerId: player.id, code: room.code });
+    rooms.broadcast(room);
+    if (account) notifyFriendsChanged(account.id);
+    return;
+  }
+  if (type === "joinRoom") {
+    detach(ws);
+    const account = await accountFromMessage(ws, msg);
+    const result = rooms.joinRoom({
+      code: msg.code,
+      name: msg.name || account?.name,
+      token: msg.token,
+      accountId: account?.id,
+    });
+    if (result.error) return rooms.sendError(ws, result.error);
+    attach(ws, result.room, result.player);
+    rooms.send(ws, {
+      type: "welcome",
+      token: result.player.token,
+      playerId: result.player.id,
+      code: result.room.code,
+      reconnected: !!result.reconnected,
+    });
+    rooms.broadcast(result.room);
+    if (account) notifyFriendsChanged(account.id);
     return;
   }
   if (type === "reconnect") {
@@ -97,6 +364,7 @@ function handle(ws, msg) {
     const result = rooms.reconnect(msg.token);
     if (result.error) return rooms.sendError(ws, result.error);
     attach(ws, result.room, result.player);
+    if (!ws.accountId && result.player.accountId) bindAccount(ws, result.player.accountId);
     rooms.send(ws, {
       type: "welcome",
       token: result.player.token,
@@ -158,11 +426,13 @@ function handle(ws, msg) {
       break;
     case "leave": {
       const dropSeat = !room.game;
+      const accountId = ws.accountId;
       rooms.leave(room, playerId, { dropSeat });
       ws.playerId = null;
       ws.roomCode = null;
       rooms.send(ws, { type: "left", dropped: dropSeat });
       rooms.broadcast(room);
+      if (accountId) notifyFriendsChanged(accountId);
       return;
     }
     case "ping":
@@ -190,6 +460,7 @@ function attach(ws, room, player) {
   rooms.attachSocket(player, ws);
   ws.playerId = player.id;
   ws.roomCode = room.code;
+  if (player.accountId) bindAccount(ws, player.accountId);
   room.emptySince = null;
 }
 
@@ -201,6 +472,7 @@ function detach(ws) {
   if (human && human.ws === ws) {
     rooms.leave(room, ws.playerId, { dropSeat: false });
     rooms.broadcast(room);
+    if (human.accountId) notifyFriendsChanged(human.accountId);
   }
   ws.playerId = null;
   ws.roomCode = null;
@@ -239,7 +511,9 @@ function lanUrls(port) {
   return lanAddresses().map((ip) => `http://${ip}:${port}`);
 }
 
-export function start(port = PORT, host = HOST) {
+export async function start(port = PORT, host = HOST) {
+  accounts = await openAccountService();
+  rooms.setAccounts(accounts);
   return new Promise((resolve) => {
     server.listen(port, host, () => {
       const actual = server.address().port;
@@ -254,10 +528,14 @@ export function start(port = PORT, host = HOST) {
   });
 }
 
-export { app, server, rooms };
+export { app, server };
 
 const isMain =
   process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url);
 if (isMain) {
-  start();
+  start().catch((err) => {
+    console.error("failed to start");
+    console.error(err && err.message ? err.message : err);
+    process.exit(1);
+  });
 }

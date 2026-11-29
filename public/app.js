@@ -63,12 +63,14 @@ bindAssetLoader();
 
 import { extractJoinCode, normalizeJoinCode, ROOM_CODE_LENGTH } from "./join-code.js";
 import { qrSvg } from "./qr.js";
+import { justPlayedInfo, resetPlayAnim, syncTrickAnim as syncPlayAnim } from "./play-anim.js";
 
 const TOKEN_KEY = "sk_token";
 const NAME_KEY = "sk_name";
 const ROOM_KEY = "sk_room";
 const MUTE_KEY = "sk_mute";
 const A2HS_KEY = "sk_a2hs";
+const ACCOUNT_KEY = "sk_account_token";
 
 const state = {
   screen: "home", // home | lobby | play | rules
@@ -86,7 +88,17 @@ const state = {
   bendtDiscardIds: [],
   trickAnimReady: false,
   seenTrickCardIds: new Set(),
-  animatingPlayIds: new Set(),
+  playAnimStartedAt: new Map(),
+  accountToken: localStorage.getItem(ACCOUNT_KEY) || "",
+  account: null,
+  friends: [],
+  invite: null,
+  accountForm: "closed",
+  accountNameDraft: "",
+  authPasswordDraft: "",
+  accountError: "",
+  friendNameDraft: "",
+  authBusy: false,
   seenBustKeys: new Set(),
   explodingBustKeys: new Set(),
   scorePeek: false,
@@ -1426,6 +1438,9 @@ function connect({ onOpen } = {}) {
     state.error = "";
     const cb = onOpen || state._onOpen;
     state._onOpen = null;
+    if (state.accountToken && (!cb || true)) {
+      try { ws.send(JSON.stringify({ type: "auth", token: state.accountToken })); } catch { /* ignore */ }
+    }
     if (cb) cb();
     if (wasReconnect && state.screen !== "home") {
       showToast("連返啦，牌局繼續", { defer: true });
@@ -1457,12 +1472,13 @@ function connect({ onOpen } = {}) {
 }
 
 function scheduleReconnect() {
-  if (state.screen === "home" && !state.token) return;
-  if (!state.token && !state.pendingRoom) return;
+  if (state.screen === "home" && !state.token && !state.accountToken) return;
+  if (!state.token && !state.pendingRoom && !state.accountToken) return;
   clearTimeout(retryTimer);
   retryTimer = setTimeout(() => {
     connect({
       onOpen() {
+        if (state.accountToken) send({ type: "auth", token: state.accountToken });
         if (state.token) send({ type: "reconnect", token: state.token });
       },
     });
@@ -1488,6 +1504,20 @@ function onMessage(msg) {
     }
     return;
   }
+  if (msg.type === "account") {
+    applyAccountMessage(msg);
+    render();
+    return;
+  }
+  if (msg.type === "invite") {
+    state.invite = { code: msg.code, fromName: msg.fromName };
+    render();
+    return;
+  }
+  if (msg.type === "inviteSent") {
+    showToast(`已邀請 ${msg.name || "好友"}`);
+    return;
+  }
   if (msg.type === "welcome") {
     setToken(msg.token, msg.code);
     state.playerId = msg.playerId;
@@ -1507,6 +1537,9 @@ function onMessage(msg) {
     state.view = msg;
     state.code = msg.code;
     state.error = "";
+    if (msg.coinAward?.balance != null && state.account) {
+      state.account = { ...state.account, coins: msg.coinAward.balance };
+    }
     if (msg.phase === "lobby" || !msg.inGame) {
       const meName = (msg.lobbyPlayers || []).find((p) => p.id === msg.yourId)?.name;
       if (meName && document.activeElement?.id !== "lobby-name-input") {
@@ -1515,9 +1548,7 @@ function onMessage(msg) {
       }
       state.screen = state.screen === "rules" ? "rules" : "lobby";
       if (state.screen !== "rules") state.rulesReturn = "lobby";
-      state.trickAnimReady = false;
-      state.seenTrickCardIds = new Set();
-      state.animatingPlayIds = new Set();
+      resetPlayAnim(state);
       state.seenBustKeys = new Set();
       state.explodingBustKeys = new Set();
       state.scorePeek = false;
@@ -1691,7 +1722,7 @@ function createRoom() {
   if (name) localStorage.setItem(NAME_KEY, name);
   connect({
     onOpen() {
-      send({ type: "createRoom", name });
+      send({ type: "createRoom", name, accountToken: state.accountToken || undefined });
     },
   });
 }
@@ -1707,7 +1738,7 @@ function joinRoom(code) {
   state.pendingRoom = raw;
   connect({
     onOpen() {
-      send({ type: "joinRoom", code: raw, name, token: state.token });
+      send({ type: "joinRoom", code: raw, name, token: state.token, accountToken: state.accountToken || undefined });
     },
   });
 }
@@ -1781,6 +1812,32 @@ app.addEventListener("click", (e) => {
   if (!cardActs && !silentActs) playUiClick();
   if (act === "create") createRoom();
   else if (act === "join") joinRoom();
+  else if (act === "show-login") { state.accountForm = "login"; state.accountError = ""; render(); return; }
+  else if (act === "show-register") { state.accountForm = "register"; state.accountError = ""; render(); return; }
+  else if (act === "cancel-account") { state.accountForm = "closed"; state.authPasswordDraft = ""; state.accountError = ""; render(); return; }
+  else if (act === "login-account") { submitAccount("login"); return; }
+  else if (act === "register-account") { submitAccount("register"); return; }
+  else if (act === "logout-account") { logoutAccount(); return; }
+  else if (act === "add-friend") { submitAddFriend(); return; }
+  else if (act === "invite-friend") { submitInviteFriend(t.dataset.id); return; }
+  else if (act === "accept-invite") {
+    const code = state.invite?.code;
+    state.invite = null;
+    if (!code) { render(); return; }
+    connect({
+      onOpen() {
+        send({ type: "acceptInvite", code, name: state.name, accountToken: state.accountToken });
+      },
+    });
+    return;
+  }
+  else if (act === "decline-invite") {
+    const code = state.invite?.code;
+    state.invite = null;
+    if (state.ws && state.ws.readyState === WebSocket.OPEN) send({ type: "declineInvite", code, accountToken: state.accountToken });
+    render();
+    return;
+  }
   else if (act === "rules") openRules();
   else if (act === "close-rules") closeRules();
   else if (act === "resume") resumeSavedGame();
@@ -1935,6 +1992,12 @@ app.addEventListener("input", (e) => {
     state.lobbyNameDraft = t.value;
   } else if (t.id === "code-input") {
     state.joinCode = normalizeJoinCode(t.value);
+  } else if (t.id === "account-name-input") {
+    state.accountNameDraft = t.value;
+  } else if (t.id === "account-password-input") {
+    state.authPasswordDraft = t.value;
+  } else if (t.id === "friend-name-input") {
+    state.friendNameDraft = t.value;
   }
 });
 
@@ -1951,6 +2014,15 @@ app.addEventListener("keydown", (e) => {
   }
   else if (e.target.id === "name-input" && state.screen === "home") {
     if ((state.joinCode || pathCode()).trim()) joinRoom();
+  }
+  else if (e.target.id === "account-password-input" || e.target.id === "account-name-input") {
+    e.preventDefault();
+    if (state.accountForm === "register") submitAccount("register");
+    else submitAccount("login");
+  }
+  else if (e.target.id === "friend-name-input") {
+    e.preventDefault();
+    submitAddFriend();
   }
 });
 
@@ -2090,6 +2162,224 @@ function inspectHTML() {
   </div>`;
 }
 
+
+function setAccountToken(token) {
+  state.accountToken = token || "";
+  if (token) localStorage.setItem(ACCOUNT_KEY, token);
+  else localStorage.removeItem(ACCOUNT_KEY);
+}
+
+function coinChipHTML() {
+  if (!state.account) return "";
+  return `<div class="coin-chip" aria-label="金幣">金幣 ${Number(state.account.coins) || 0}</div>`;
+}
+
+function friendsPanelHTML() {
+  if (!state.account) return "";
+  const rows = (state.friends || []).map((f) => {
+    const status = f.online ? '<span class="friend-on">上線</span>' : '<span class="friend-off">離線</span>';
+    const canInvite = f.online && !f.inGame && state.screen === "lobby" && state.view && !state.view.inGame;
+    const inviteBtn = canInvite
+      ? `<button type="button" class="btn btn-ghost btn-tiny" data-act="invite-friend" data-id="${escapeHtml(f.id)}">邀請一齊玩</button>`
+      : (f.inGame ? `<span class="sub">打緊</span>` : "");
+    return `<div class="friend-row">
+      <div class="friend-meta"><span class="name">${escapeHtml(f.name)}</span>${status}</div>
+      ${inviteBtn}
+    </div>`;
+  }).join("") || `<p class="sub">未有好友。輸入帳號名就可以加。</p>`;
+  return `<div class="panel friends-panel">
+    <h3>好友</h3>
+    <div class="friend-list">${rows}</div>
+    <label class="field-label" for="friend-name-input">用帳號名加好友</label>
+    <div class="name-edit-row">
+      <input id="friend-name-input" maxlength="16" placeholder="好友帳號名" value="${escapeHtml(state.friendNameDraft || "")}" autocomplete="off" />
+      <button type="button" class="btn btn-gold" data-act="add-friend">加好友</button>
+    </div>
+  </div>`;
+}
+
+function accountBarHTML() {
+  if (state.account) {
+    return `<div class="account-bar">
+      <div class="account-who">
+        <div class="account-name">${escapeHtml(state.account.name)}</div>
+        ${coinChipHTML()}
+      </div>
+      <button type="button" class="btn-text" data-act="logout-account">登出</button>
+    </div>`;
+  }
+  if (state.accountForm === "closed") {
+    return `<div class="account-bar guest">
+      <p class="sub">登入之後可以儲金幣同加好友一齊玩。唔登入用房號照樣開得局。</p>
+      <div class="account-actions">
+        <button type="button" class="btn btn-ghost" data-act="show-login">登入</button>
+        <button type="button" class="btn btn-gold" data-act="show-register">註冊</button>
+      </div>
+    </div>`;
+  }
+  const isReg = state.accountForm === "register";
+  return `<div class="account-bar">
+    <h3>${isReg ? "註冊帳號" : "登入"}</h3>
+    <p class="sub">用帳號名同密碼就得，唔使電郵。</p>
+    <label class="field-label" for="account-name-input">帳號名</label>
+    <input id="account-name-input" maxlength="16" placeholder="2 至 16 個字" value="${escapeHtml(state.accountNameDraft || "")}" autocomplete="username" />
+    <label class="field-label" for="account-password-input">密碼</label>
+    <input id="account-password-input" type="password" maxlength="72" placeholder="至少 6 個字" autocomplete="${isReg ? "new-password" : "current-password"}" />
+    <div class="error-line">${escapeHtml(state.accountError || "")}</div>
+    <div class="account-actions">
+      <button type="button" class="btn btn-gold" data-act="${isReg ? "register-account" : "login-account"}" ${state.authBusy ? "disabled" : ""}>${isReg ? "註冊" : "登入"}</button>
+      <button type="button" class="btn btn-ghost" data-act="cancel-account">取消</button>
+    </div>
+  </div>`;
+}
+
+function inviteOverlayHTML() {
+  const inv = state.invite;
+  if (!inv) return "";
+  return `<div class="overlay center" data-act="decline-invite">
+    <div class="sheet" data-stop>
+      <h2>好友邀請</h2>
+      <p><strong>${escapeHtml(inv.fromName || "好友")}</strong> 邀請你入房 ${escapeHtml(inv.code)} 一齊玩。</p>
+      <div class="actions">
+        <button type="button" class="btn btn-gold" data-act="accept-invite">加入</button>
+        <button type="button" class="btn btn-ghost" data-act="decline-invite">唔好</button>
+      </div>
+    </div>
+  </div>`;
+}
+
+function restorePrivateFields() {
+  const pw = document.getElementById("account-password-input");
+  if (pw && state.authPasswordDraft) pw.value = state.authPasswordDraft;
+}
+
+async function loadAccount() {
+  const token = state.accountToken;
+  if (!token) {
+    state.account = null;
+    return;
+  }
+  try {
+    const res = await fetch("/api/me", { headers: { Authorization: `Bearer ${token}` } });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok || !data.account) {
+      if (res.status === 401) {
+        setAccountToken("");
+        state.account = null;
+        state.friends = [];
+      }
+      return;
+    }
+    state.account = data.account;
+    if (!state.name) state.name = data.account.name;
+  } catch {
+    // stay pending until websocket auth
+  }
+}
+
+function applyAccountMessage(msg) {
+  if (msg.account) {
+    state.account = msg.account;
+    if (!state.name) state.name = msg.account.name;
+  } else if (msg.account === null) {
+    state.account = null;
+  }
+  if (Array.isArray(msg.friends)) state.friends = msg.friends;
+  if (msg.invite) state.invite = msg.invite;
+  else if (msg.invite === null) state.invite = state.invite; // keep an on-screen invite unless declined
+}
+
+async function submitAccount(mode) {
+  if (state.authBusy) return;
+  const name = (state.accountNameDraft || document.getElementById("account-name-input")?.value || "").trim();
+  const password = document.getElementById("account-password-input")?.value || state.authPasswordDraft || "";
+  state.accountNameDraft = name;
+  state.accountError = "";
+  state.authBusy = true;
+  render();
+  try {
+    const res = await fetch(mode === "register" ? "/api/register" : "/api/login", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ name, password }),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok || data.error || !data.token) {
+      state.accountError = data.error || "登入唔到，請再試。";
+      return;
+    }
+    setAccountToken(data.token);
+    state.account = data.account;
+    state.accountForm = "closed";
+    state.authPasswordDraft = "";
+    state.accountError = "";
+    if (data.account?.name && !state.name) state.name = data.account.name;
+    connect({
+      onOpen() {
+        send({ type: "auth", token: data.token });
+      },
+    });
+    showToast(mode === "register" ? "註冊成功" : "已登入");
+  } catch {
+    state.accountError = "連線唔到，請稍後再試。";
+  } finally {
+    state.authBusy = false;
+    render();
+  }
+}
+
+async function logoutAccount() {
+  const token = state.accountToken;
+  try {
+    if (token) {
+      await fetch("/api/logout", {
+        method: "POST",
+        headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+        body: JSON.stringify({ token }),
+      });
+    }
+  } catch {
+    // ignore
+  }
+  if (state.ws && state.ws.readyState === WebSocket.OPEN) send({ type: "logoutAccount", token });
+  setAccountToken("");
+  state.account = null;
+  state.friends = [];
+  state.invite = null;
+  state.authPasswordDraft = "";
+  state.accountForm = "closed";
+  render();
+}
+
+function submitAddFriend() {
+  const name = (state.friendNameDraft || document.getElementById("friend-name-input")?.value || "").trim();
+  if (!name) {
+    setError("請輸入好友帳號名。");
+    return;
+  }
+  if (!state.accountToken) {
+    setError("請先登入先可以加好友。");
+    return;
+  }
+  state.friendNameDraft = "";
+  connect({
+    onOpen() {
+      send({ type: "auth", token: state.accountToken });
+      send({ type: "addFriend", name });
+    },
+  });
+}
+
+function submitInviteFriend(friendId) {
+  if (!friendId) return;
+  if (!state.view || state.view.phase !== "lobby") {
+    setError("請先開房，喺大廳先可以邀請好友入嚟。");
+    return;
+  }
+  send({ type: "inviteFriend", friendId, accountToken: state.accountToken });
+}
+
+
 function renderHome() {
   const prefill = state.joinCode || pathCode();
   const lan = state.lanUrls.length
@@ -2098,7 +2388,7 @@ function renderHome() {
   return `
     ${bannerHTML()}
     <div class="screen home">
-      <div class="home-tools">${muteToggleHTML()}</div>
+      <div class="home-tools">${coinChipHTML()}${muteToggleHTML()}</div>
       <div class="brand">
         <div class="brand-cover">
           <img src="/cover.jpg" width="858" height="1200" alt="One Piece Skull King 封面" />
@@ -2112,6 +2402,7 @@ function renderHome() {
           <button class="btn btn-gold" data-act="resume">返回牌局</button>
           <button class="btn btn-ghost" data-act="discard-session">開始新遊戲</button>
         </div>` : ""}
+      ${accountBarHTML()}
       <div class="home-card">
         <label class="field-label" for="name-input">你嘅名</label>
         <input id="name-input" maxlength="12" placeholder="你（唔填就叫「你」）" value="${escapeHtml(state.name)}" autocomplete="nickname" />
@@ -2119,9 +2410,10 @@ function renderHome() {
         <button class="btn btn-gold" data-act="create">開房</button>
         <div class="or-row">或者加入</div>
         ${codeBoxesHTML(prefill)}
-        <p class="home-hint">開房之後把房號或連結傳俾朋友，佢哋輸入同一個號就可以一齊玩。第一次玩可以先睇遊戲規則。</p>
+        <p class="home-hint">開房之後把房號或連結傳俾朋友，佢哋輸入同一個號就可以一齊玩。一人開局會配四個電腦補滿五人；加咗好友入嚟就配少啲電腦。第一次玩可以先睇遊戲規則。</p>
         <div class="error-line">${escapeHtml(state.error)}</div>
       </div>
+      ${state.account ? friendsPanelHTML() : ""}
       <div class="home-foot">
         <button class="btn-text" data-act="rules">遊戲規則</button>
         <div class="footer-note">基本規則 · 八爪魚同白鯨 · 5 局 · 暫時唔包括贓物牌</div>
@@ -2129,6 +2421,7 @@ function renderHome() {
         ${a2hsHTML()}
       </div>
     </div>
+    ${inviteOverlayHTML()}
     ${toastHTML()}
   `;
 }
@@ -2141,7 +2434,7 @@ function renderLobby() {
   const host = v.youAreHost;
   const me = humans.find((p) => p.id === v.yourId);
   const othersReady = humans.filter((h) => !h.isHost).every((h) => h.ready);
-  const canStart = host && othersReady && (v.aiFill ? v.seats >= 2 : humans.length >= 2);
+  const canStart = host && othersReady && humans.length >= 1 && humans.length <= 5;
 
   const rows = [
     ...humans.map((h, i) => {
@@ -2174,7 +2467,7 @@ function renderLobby() {
       <div class="topbar">
         <button class="btn-text" data-act="leave">離開</button>
         <h2>大廳</h2>
-        <div class="topbar-right">${connChipHTML()}${muteToggleHTML()}<button class="btn-text" data-act="rules">規則</button></div>
+        <div class="topbar-right">${coinChipHTML()}${connChipHTML()}${muteToggleHTML()}<button class="btn-text" data-act="rules">規則</button></div>
       </div>
       <div class="code-hero">
         <div class="label">房號 · 撳下去出示俾朋友</div>
@@ -2190,28 +2483,11 @@ function renderLobby() {
         <div class="share-url">${escapeHtml(shareUrl(v.code))}</div>
       </div>
       <div class="lobby-scroll">
-      ${host ? `
-        <div class="panel">
-          <h3>玩家人數</h3>
-          <p class="seat-pick-hint">呢個玩法只開五人桌。空位可以用電腦補滿。</p>
-          <div class="seat-row"><span>五人玩法</span><strong>5 人</strong></div>
-          <div style="height:12px"></div>
-          <div class="toggle-row">
-            <span>用電腦補滿空位</span>
-            <button class="switch ${v.aiFill ? "on" : ""}" data-act="ai-fill" data-on="${v.aiFill ? "1" : "0"}" role="switch" aria-checked="${v.aiFill}">
-              <i></i>
-            </button>
-          </div>
-        </div>
-      ` : `
-        <div class="panel">
-          <h3>玩家人數</h3>
-          <p class="seat-pick-hint">呢個玩法只開五人桌。得房主可以決定用唔用電腦補位。</p>
-          <div class="seat-row"><span>五人玩法</span><strong>5 人</strong></div>
-          <div style="height:8px"></div>
-          <div class="toggle-row"><span>電腦補位</span><strong>${v.aiFill ? "開" : "關"}</strong></div>
-        </div>
-      `}
+      <div class="panel">
+        <h3>玩家人數</h3>
+        <p class="seat-pick-hint">呢個玩法只開五人桌。開始之後會用電腦補滿：一個人就配四個電腦，兩個人就配三個，如此類推；五個人齊就唔使電腦。</p>
+        <div class="seat-row"><span>五人玩法</span><strong>5 人</strong></div>
+      </div>
       <div class="panel">
         <h3>玩家</h3>
         <div class="player-list">${rows.join("") || "<div class='sub'>等緊人加入…</div>"}</div>
@@ -2227,6 +2503,7 @@ function renderLobby() {
           </div>`;
         })()}
       </div>
+      ${state.account ? friendsPanelHTML() : ""}
       <div class="status">${escapeHtml(v.statusMessage || "")}</div>
       <div class="error-line">${escapeHtml(state.error)}</div>
       </div>
@@ -2236,13 +2513,13 @@ function renderLobby() {
         ${host ? `${!canStart ? `<p class="start-hint">${(() => {
           const waiting = humans.filter((h) => !h.isHost && !h.ready).map((h) => h.name);
           if (waiting.length) return `等 ${waiting.join("、")} 撳「準備好」先可以開始。`;
-          if (!v.aiFill && humans.length < 2) return "至少再等多一個人加入，或者開電腦補位。";
-          return "設定好人數就可以開始。";
+          return "開始之後會用電腦補滿五人。";
         })()}</p>` : `<p class="start-hint">人齊喇，可以開始。把房號傳俾未入嚟嘅朋友。</p>`}
         <button class="btn btn-gold${canStart ? " can-start" : ""}" data-act="start" ${canStart ? "" : "disabled"}>開始遊戲</button>` : ""}
       </div>
     </div>
     ${showCodeHTML(v.code)}
+    ${inviteOverlayHTML()}
     ${toastHTML()}
   `;
 }
@@ -2308,9 +2585,7 @@ function tableArrowsSVG() {
 }
 
 function resetTrickAnim() {
-  state.trickAnimReady = false;
-  state.seenTrickCardIds = new Set();
-  state.animatingPlayIds = new Set();
+  resetPlayAnim(state);
   state.seenBustKeys = new Set();
   state.explodingBustKeys = new Set();
   resetFlyAnim();
@@ -2397,26 +2672,13 @@ function markBustExplode(p, v) {
 }
 
 function syncTrickAnim(v) {
-  const ids = (v.trick || []).map((played) => played.card.id);
-  if (!ids.length) {
-    state.seenTrickCardIds = new Set();
-    return;
-  }
-  if (!state.trickAnimReady) {
-    state.seenTrickCardIds = new Set(ids);
-    state.trickAnimReady = true;
-  }
+  syncPlayAnim(state, (v.trick || []).map((played) => played.card.id));
 }
 
 function isJustPlayed(cardId) {
-  if (!cardId) return false;
-  if (state.animatingPlayIds.has(cardId)) return true;
-  if (state.seenTrickCardIds.has(cardId)) return false;
-  state.seenTrickCardIds.add(cardId);
-  state.animatingPlayIds.add(cardId);
-  playCardFlip();
-  setTimeout(() => state.animatingPlayIds.delete(cardId), 1500);
-  return true;
+  const info = justPlayedInfo(state, cardId);
+  if (info.first) playCardFlip();
+  return info;
 }
 
 function circleTableHTML(v) {
@@ -2444,6 +2706,7 @@ function circleTableHTML(v) {
     const place = seatPlace(angleDeg);
     const played = trickByPlayer.get(playerIndex);
     let arriveFlag = false;
+    let animDelay = "";
     const thinking = isPlayerThinking(p, v);
     const isMe = p.id === v.yourId;
     const win = v.phase === "trickResult" && !destroyed && playerIndex === v.lastWinnerIndex;
@@ -2459,20 +2722,22 @@ function circleTableHTML(v) {
     const dealerTag = playerIndex === v.dealerIndex ? "莊" : "";
     let card = "";
     if (played) {
-      const justPlayed = isJustPlayed(played.card.id);
-      if (justPlayed) {
+      const playInfo = isJustPlayed(played.card.id);
+      const justPlayed = playInfo.animate;
+      if (playInfo.first) {
         maybeSpecialFlourish(played);
         if (!isMe) haptic(10);
       }
       const slam = justPlayed && played.card.special ? " special-slam" : "";
       if (justPlayed && !isMe) arriveFlag = true;
+      const animDelay = justPlayed && playInfo.delayMs ? `--play-anim-delay:${playInfo.delayMs}ms;` : "";
       const voidCause = destroyed && isVoidCausePlay(played);
       const midLead = (v.phase === "playing" || v.phase === "choosingTigress")
         && v.currentTrickLead
         && v.currentTrickLead.destroyed !== true
         && v.currentTrickLead.leading !== false
         && v.currentTrickLead.playerIndex === playerIndex;
-      card = `<button class="seat-card ${win ? "winner" : ""} ${midLead ? "leading-now" : ""} ${destroyed && !voidCause ? "voided" : ""}${voidCause ? " void-cause" : ""}${slam}" data-act="inspect" data-id="${escapeHtml(played.card.id)}" aria-label="睇呢張牌">
+      card = `<button class="seat-card ${win ? "winner" : ""} ${midLead ? "leading-now" : ""} ${destroyed && !voidCause ? "voided" : ""}${voidCause ? " void-cause" : ""}${slam}" style="${animDelay}" data-act="inspect" data-id="${escapeHtml(played.card.id)}" aria-label="睇呢張牌">
            ${cardFaceHTML(played.card, { tigressAsPirate: played.tigressAsPirate, compact: true })}
            ${win ? `<div class="seat-win">贏</div>` : ""}
            ${voidCause ? `<div class="seat-win void-cause-tag">作廢</div>` : ""}
@@ -2487,7 +2752,7 @@ function circleTableHTML(v) {
     const featured = win || (destroyed && played && isVoidCausePlay(played));
     const z = bidLine.explode ? 8 : featured ? 7 : thinking ? 6 : 2;
     return `<div class="seat place-${place} ${thinking ? "thinking" : ""} ${isMe ? "is-me" : ""} ${win ? "winner" : ""}${celebrate}${arrive}${bustCls}${boomCls} ${p.isAI ? "ai-seat" : ""}"
-      style="left:${x.toFixed(2)}%;top:${y.toFixed(2)}%;--rot:${rot}deg;--seat-x:${x.toFixed(2)};--seat-y:${y.toFixed(2)};--card-ux:${cardUx.toFixed(4)};--card-uy:${cardUy.toFixed(4)};z-index:${z}">
+      style="left:${x.toFixed(2)}%;top:${y.toFixed(2)}%;--rot:${rot}deg;--seat-x:${x.toFixed(2)};--seat-y:${y.toFixed(2)};--card-ux:${cardUx.toFixed(4)};--card-uy:${cardUy.toFixed(4)};z-index:${z};${animDelay}">
       ${card}
       ${bidLine.explode ? `<div class="bust-burst" aria-hidden="true"></div>` : ""}
       ${scoreFloaterHTML(v, p.id, i)}
@@ -2856,6 +3121,7 @@ function renderTable() {
         <div class="header-left">
           <button class="btn-text" data-act="leave">離開</button>
           ${muteToggleHTML()}
+          ${coinChipHTML()}
           ${connChipHTML()}
         </div>
         <div class="center">
@@ -3024,6 +3290,7 @@ function scoreHTML(v) {
       <div class="hero-kicker">${kicker}</div>
       <p>你叫 ${meRow.bid} 贏 ${meRow.taken}，叫牌分 ${signed(meRow.bidPoints)}${meRow.bonus ? `，獎勵 +${meRow.bonus}` : ""}${meRow.rascalPoints ? `，旁注 ${signed(meRow.rascalPoints)}` : ""}，本局 ${signed(meRow.roundTotal)}</p>
       <div class="hero-total">總分 <strong>${meRow.runningTotal}</strong></div>
+      ${over && v.coinAward ? `<p class="coin-award">完場金幣：${v.coinAward.score < 0 ? "負分當零" : `總分 ${v.coinAward.score}`}，獲得 <strong>${v.coinAward.coins}</strong> 金幣${v.coinAward.balance != null ? `（而家共 ${v.coinAward.balance}）` : ""}。</p>` : (over && state.account ? `<p class="coin-award">完場金幣會加喺你嘅帳號。</p>` : "")}
     </div>`;
   }
   const hostBtns = v.youAreHost
@@ -3125,6 +3392,7 @@ function render() {
   bindCodeBoxes();
   bindSheetSwipe();
   scrollPlayableIntoView();
+  restorePrivateFields();
   syncWakeLock();
 }
 
@@ -3139,8 +3407,16 @@ async function boot() {
   }
   if (pathCode()) state.joinCode = pathCode();
   bindKeyboardInset();
+  await loadAccount();
   render();
   tryResume();
+  if (state.accountToken && !state.ws) {
+    connect({
+      onOpen() {
+        send({ type: "auth", token: state.accountToken });
+      },
+    });
+  }
 }
 
 boot();

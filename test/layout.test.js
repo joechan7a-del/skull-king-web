@@ -62,7 +62,7 @@ test("the felt keeps a locked mid-trick proportion on every in-game screen", () 
   assert.match(render, /circleTableHTML\(v\)/);
   const dockChunk = render.slice(render.indexOf("table-dock"), render.indexOf("pendingTigress"));
   assert.doesNotMatch(dockChunk, /circleTableHTML/);
-  assert.match(html, /app\.js\?v=c30/);
+  assert.match(html, /app\.js\?v=c31/);
   // overlays must stay out of the table flex flow
   assert.match(css, /\.confirm-bar\s*\{[^}]*position:\s*absolute/s);
   const banner = block(css, ".banner");
@@ -197,7 +197,7 @@ test("trick and round results are overlay dialogs and do not shrink the table", 
   const score = js.slice(js.indexOf("function scoreHTML"), js.indexOf("function renderRules"));
   assert.match(score, /class="overlay center"/);
   assert.match(score, /下一局/);
-  assert.match(html, /app\.js\?v=c30/);
+  assert.match(html, /app\.js\?v=c31/);
 });
 
 test("AI plays and post-win pauses are modestly longer", () => {
@@ -331,9 +331,9 @@ test("rules copy describes the 74-card house deck", () => {
   assert.doesNotMatch(js, /牌組 72 張：/);
 });
 
-test("cache bust is c30 and the site uses a licensed HK webfont", () => {
-  assert.match(html, /app\.js\?v=c30/);
-  assert.match(html, /styles\.css\?v=c30/);
+test("cache bust is c31 and the site uses a licensed HK webfont", () => {
+  assert.match(html, /app\.js\?v=c31/);
+  assert.match(html, /styles\.css\?v=c31/);
   assert.match(html, /fonts\.googleapis\.com/);
   assert.match(html, /Chiron\+Hei\+HK/);
   assert.match(css, /"Chiron Hei HK"/);
@@ -515,7 +515,8 @@ test("playing a card does not flash black; only specials get a longer exaggerate
   const slam = css.slice(css.indexOf("@keyframes special-slam"), css.indexOf("@keyframes special-slam") + 500);
   assert.match(slam, /scale\(2\.48\)/);
   assert.match(css, /special-slam 1\.28s/);
-  assert.match(js, /animatingPlayIds\.delete\(cardId\), 1500/);
+  assert.match(js, /justPlayedInfo/);
+  assert.match(css, /--play-anim-delay/);
   assert.doesNotMatch(css, /@keyframes card-slam/);
 });
 

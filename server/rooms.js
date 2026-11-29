@@ -2,6 +2,15 @@ import { randomBytes } from "node:crypto";
 import { Game, PHASE } from "./game.js";
 
 import { pickAINames } from "./ai.js";
+import { coinsFromScore } from "./accounts.js";
+
+/** How many AI seats to add so the table is filled. 1 human → 4 AI at 5 seats, etc. */
+export function aiFillCount(humanCount, tableSeats = 5) {
+  const seats = Math.max(0, Math.trunc(Number(tableSeats) || 0));
+  const humans = Math.max(0, Math.min(seats, Math.trunc(Number(humanCount) || 0)));
+  return Math.max(0, seats - humans);
+}
+
 
 const CODE_CHARS = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 const ROOM_TTL_MS = 3 * 60 * 60 * 1000;
@@ -32,15 +41,20 @@ export function trickReviewDelayMs(game) {
 export { TRICK_PAUSE_MS, AI_PAUSE_MS };
 
 export class RoomManager {
-  constructor({ rng } = {}) {
+  constructor({ rng, accounts } = {}) {
     this.rng = typeof rng === "function" ? rng : Math.random;
+    this.accounts = accounts || null;
     this.rooms = new Map();
     this.tokenToRoom = new Map();
     this._janitor = setInterval(() => this.cleanup(), 60 * 1000);
     if (this._janitor.unref) this._janitor.unref();
   }
 
-  createRoom({ name } = {}) {
+  setAccounts(accounts) {
+    this.accounts = accounts || null;
+  }
+
+  createRoom({ name, accountId } = {}) {
     const code = this._uniqueCode();
     const room = {
       code,
@@ -55,24 +69,30 @@ export class RoomManager {
       continuing: new Set(),
       trickExplanationShown: false,
       abilityPromptShown: false,
+      coinsAwarded: false,
+      coinAwards: {},
     };
-    const player = this._addHuman(room, name, true);
+    const player = this._addHuman(room, name, true, accountId);
     room.hostId = player.id;
     this.rooms.set(code, room);
     this.touch(room);
     return { room, player };
   }
 
-  joinRoom({ code, name, token }) {
+  joinRoom({ code, name, token, accountId }) {
     const room = this.rooms.get(this._norm(code));
     if (!room) return { error: "房號唔啱，或者房間已經散咗。" };
+    if (accountId) {
+      const existing = room.humans.find((h) => h.accountId === accountId);
+      if (existing) return { room, player: existing, reconnected: true };
+    }
     if (token) {
       const existing = room.humans.find((h) => h.token === token);
       if (existing) return { room, player: existing, reconnected: true };
     }
     if (room.game) return { error: "呢場已經開咗局，得返原班人可以重新入去。" };
     if (room.humans.length >= room.seats) return { error: "房間已滿。" };
-    const player = this._addHuman(room, name, false);
+    const player = this._addHuman(room, name, false, accountId);
     this.touch(room);
     return { room, player };
   }
@@ -179,19 +199,17 @@ export class RoomManager {
     const humans = room.humans;
     let seats = [];
     for (const h of humans) seats.push({ id: h.id, name: h.name, isAI: false });
-    if (room.aiFill) {
-      const need = Math.max(0, room.seats - seats.length);
-      const names = pickAINames(need, seats.map((s) => s.name), this.rng);
-      for (let aiIndex = 0; aiIndex < names.length; aiIndex++) {
-        seats.push({
-          id: `ai-${room.code}-${aiIndex}`,
-          name: names[aiIndex],
-          isAI: true,
-        });
-      }
+    const need = aiFillCount(seats.length, room.seats);
+    const names = pickAINames(need, seats.map((s) => s.name), this.rng);
+    for (let aiIndex = 0; aiIndex < names.length; aiIndex++) {
+      seats.push({
+        id: `ai-${room.code}-${aiIndex}`,
+        name: names[aiIndex],
+        isAI: true,
+      });
     }
-    if (seats.length < 2) return { error: "至少要兩個人先開得（可以加電腦補位）。" };
-    if (seats.length > 6) return { error: "最多六個人。" };
+    if (seats.length < 1) return { error: "要有人先開得。" };
+    if (seats.length > room.seats) return { error: "房間已滿。" };
     room.game = new Game(seats, { rng: this.rng });
     room.game.start();
     room.continuing = new Set();
@@ -207,6 +225,8 @@ export class RoomManager {
     this._clearTimer(room);
     room.game = null;
     room.continuing = new Set();
+    room.coinsAwarded = false;
+    room.coinAwards = {};
     for (const h of room.humans) h.ready = false;
     this.touch(room);
     return { ok: true };
@@ -224,6 +244,8 @@ export class RoomManager {
     ais.forEach((p, i) => { p.name = names[i]; });
     room.game.playAgain();
     room.continuing = new Set();
+    room.coinsAwarded = false;
+    room.coinAwards = {};
     this.touch(room);
     this.schedule(room);
     return { ok: true };
@@ -432,8 +454,8 @@ export class RoomManager {
       inGame: !!room.game,
     };
     if (!room.game) {
-      const filled = room.aiFill ? room.seats : room.humans.length;
-      const aiCount = room.aiFill ? Math.max(0, room.seats - room.humans.length) : 0;
+      const filled = room.seats;
+      const aiCount = aiFillCount(room.humans.length, room.seats);
       return {
         ...base,
         phase: "lobby",
@@ -446,12 +468,14 @@ export class RoomManager {
         })),
       };
     }
+    const award = room.coinAwards?.[playerId] || null;
     return {
       ...base,
       ...room.game.viewFor(playerId),
       ...this._continueView(room),
       showTrickExplanation: !!(room.game.phase === PHASE.TRICK_RESULT && room.trickExplanationShown && !room.abilityPromptShown),
       showPirateAbility: !!(room.game.phase === PHASE.TRICK_RESULT && room.abilityPromptShown && room.game.pendingAbility),
+      coinAward: award,
     };
   }
 
@@ -472,12 +496,49 @@ export class RoomManager {
   _lobbyStatus(room, aiCount) {
     const n = room.humans.length;
     const bits = [`${n} 個人已加入`];
-    if (room.aiFill && aiCount > 0) bits.push(`開始後會加 ${aiCount} 個電腦，名子每場隨機`);
-    else if (!room.aiFill && n < 2) bits.push("至少再等多一個人，或者開電腦補位");
+    if (aiCount > 0) bits.push(`開始後會加 ${aiCount} 個電腦補滿五人，名字每場隨機`);
+    else bits.push("五個人齊，開始後唔使電腦補位");
     return bits.join("。") + "。";
   }
 
+  findRoomByAccount(accountId) {
+    if (!accountId) return null;
+    for (const room of this.rooms.values()) {
+      const human = room.humans.find((h) => h.accountId === accountId);
+      if (human) return { room, player: human };
+    }
+    return null;
+  }
+
+  _maybeAwardCoins(room) {
+    if (!room?.game || room.game.phase !== PHASE.GAME_OVER || room.coinsAwarded) return;
+    room.coinsAwarded = true;
+    room.coinAwards = room.coinAwards || {};
+    const jobs = [];
+    for (const p of room.game.players) {
+      if (p.isAI) continue;
+      const human = room.humans.find((h) => h.id === p.id);
+      const coins = coinsFromScore(p.score);
+      if (!human?.accountId) continue;
+      room.coinAwards[p.id] = { coins, score: p.score };
+      if (this.accounts) {
+        jobs.push(
+          this.accounts.addCoins(human.accountId, coins).then((balance) => {
+            room.coinAwards[p.id].balance = balance;
+          }).catch((err) => {
+            console.error("award coins failed");
+            if (err && err.stack) console.error(err.message || "error");
+          }),
+        );
+      }
+    }
+    if (jobs.length) {
+      Promise.all(jobs).then(() => this.broadcast(room)).catch(() => {});
+    }
+  }
+
   broadcast(room, extraByPlayer = {}) {
+    this._maybeAwardCoins(room);
     for (const human of room.humans) {
       if (!human.ws || human.ws.readyState !== 1) continue;
       const view = this.viewFor(room, human.id);
@@ -521,7 +582,7 @@ export class RoomManager {
     }
   }
 
-  _addHuman(room, name, isFirst) {
+  _addHuman(room, name, isFirst, accountId) {
     const used = new Set(room.humans.map((h) => h.name));
     const cleaned = uniqueName(cleanName(name, isFirst || !room.humans.length ? "你" : "玩家"), used);
     const player = {
@@ -531,6 +592,7 @@ export class RoomManager {
       ready: false,
       connected: false,
       ws: null,
+      accountId: accountId || null,
     };
     room.humans.push(player);
     this.tokenToRoom.set(player.token, room.code);
