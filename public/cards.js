@@ -140,7 +140,7 @@ export function cardFaceHTML(card, { dimmed = false, tigressAsPirate = null, com
     : "";
   return `<div class="${cls}" data-id="${escapeAttr(card.id)}" role="img" aria-label="${escapeAttr(label)}">
     <div class="sk-card-inner">
-      <img class="sk-card-art" src="${escapeAttr(src)}" alt="${escapeAttr(label)}" draggable="false" width="784" height="1100">
+      <img class="sk-card-art" src="${escapeAttr(src)}" alt="${escapeAttr(label)}" draggable="false" width="784" height="1100" decoding="sync">
       ${declared}
     </div>
   </div>`;

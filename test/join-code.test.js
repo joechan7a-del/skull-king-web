@@ -36,22 +36,15 @@ test("extractJoinCode reads a pasted share link or a bare code, not a homepage U
   assert.equal(extractJoinCode(";;I;"), "");
 });
 
-test("home room-code boxes start empty, lock autofill, and sanitize on bind", () => {
-  assert.match(app, /from "\.\/join-code\.js"/);
-  assert.match(app, /normalizeJoinCode\(prefill\)/);
-  assert.match(app, /readonly/);
-  assert.match(app, /data-lpignore="true"/);
-  assert.match(app, /data-1p-ignore="true"/);
-  assert.match(app, /sweepAutofill|sweepCodeBoxes/);
-  assert.match(app, /removeAttribute\("readonly"\)/);
-  assert.match(html, /app\.js\?v=c31/);
+test("home no longer uses room-code entry, and cache is c32", () => {
+  assert.match(html, /app\.js\?v=c32/);
+  assert.doesNotMatch(app, /data-act="create">開房/);
+  assert.doesNotMatch(app, /function renderHome[\s\S]*codeBoxesHTML/);
+  assert.match(app, /data-act="quick-start"/);
 });
 
-test("room codes are always four characters and the home form has four boxes", () => {
+test("room codes are still four characters when used internally for invites", () => {
   assert.equal(ROOM_CODE_LENGTH, 4);
-  assert.match(app, /length: ROOM_CODE_LENGTH/);
-  assert.match(app, /maxlength="\$\{ROOM_CODE_LENGTH\}"/);
-  assert.doesNotMatch(app, /length: 6/);
   assert.match(server, /const len = 4;/);
   assert.match(server, /attempt < 256/);
   assert.doesNotMatch(server, /len <= 6/);

@@ -167,10 +167,10 @@ test("round scoring awards bonus only if the bid is made", () => {
   assert.equal(rows[1].runningTotal, 70);
 });
 
-test("five rounds then game over; play again resets", () => {
+test("three rounds then game over; play again resets", () => {
   const g = new Game(seats(2, 0));
   g.start();
-  for (let r = 1; r <= 5; r++) {
+  for (let r = 1; r <= 3; r++) {
     assert.equal(g.round, r);
     assert.equal(g.cardsDealt, r + 5);
     for (const p of g.players) {

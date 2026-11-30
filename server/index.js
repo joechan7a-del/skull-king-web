@@ -264,12 +264,18 @@ async function handle(ws, msg) {
   if (type === "inviteFriend") {
     const me = await accountFromMessage(ws, msg);
     if (!me) return rooms.sendError(ws, "請先登入先可以邀請好友。");
-    const seated = ws.roomCode ? rooms.rooms.get(ws.roomCode) : rooms.findRoomByAccount(me.id)?.room;
-    if (!seated || seated.game) {
-      return rooms.sendError(ws, "請先開房（大廳），再邀請好友入嚟一齊玩。");
+    let seated = ws.roomCode ? rooms.rooms.get(ws.roomCode) : rooms.findRoomByAccount(me.id)?.room;
+    if (seated?.game) {
+      return rooms.sendError(ws, "呢場已經開咗局，打完先再邀請好友。");
+    }
+    if (!seated) {
+      const created = rooms.createRoom({ name: msg.name || me.name, accountId: me.id });
+      seated = created.room;
+      attach(ws, created.room, created.player);
+      rooms.send(ws, { type: "welcome", token: created.player.token, playerId: created.player.id, code: created.room.code });
     }
     const human = seated.humans.find((h) => h.id === ws.playerId || h.accountId === me.id);
-    if (!human) return rooms.sendError(ws, "請先開房或者加入房間。");
+    if (!human) return rooms.sendError(ws, "邀請唔到，請再試。");
     if (seated.humans.length >= seated.seats) return rooms.sendError(ws, "房間已滿。");
     const friends = await accounts.listFriends(me.id);
     const friend = friends.find((f) => f.id === msg.friendId || f.name === msg.name);
@@ -313,6 +319,10 @@ async function handle(ws, msg) {
       code: result.room.code,
       reconnected: !!result.reconnected,
     });
+    if (!result.room.game && result.room.hostId) {
+      const started = rooms.startGame(result.room, result.room.hostId, { skipReady: true });
+      if (started.error) rooms.sendError(ws, started.error);
+    }
     rooms.broadcast(result.room);
     notifyFriendsChanged(me.id);
     return;
@@ -324,9 +334,21 @@ async function handle(ws, msg) {
     return;
   }
 
-  if (type === "createRoom") {
+  if (type === "quickStart" || type === "createRoom") {
     detach(ws);
     const account = await accountFromMessage(ws, msg);
+    if (type === "quickStart") {
+      const result = rooms.quickStart({
+        name: msg.name || account?.name,
+        accountId: account?.id,
+      });
+      if (result.error) return rooms.sendError(ws, result.error);
+      attach(ws, result.room, result.player);
+      rooms.send(ws, { type: "welcome", token: result.player.token, playerId: result.player.id, code: result.room.code });
+      rooms.broadcast(result.room);
+      if (account) notifyFriendsChanged(account.id);
+      return;
+    }
     const { room, player } = rooms.createRoom({
       name: msg.name || account?.name,
       accountId: account?.id,

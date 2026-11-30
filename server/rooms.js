@@ -1,7 +1,7 @@
 import { randomBytes } from "node:crypto";
 import { Game, PHASE } from "./game.js";
 
-import { pickAINames } from "./ai.js";
+import { pickAINames, bid as aiBid } from "./ai.js";
 import { coinsFromScore } from "./accounts.js";
 
 /** How many AI seats to add so the table is filled. 1 human → 4 AI at 5 seats, etc. */
@@ -116,7 +116,16 @@ export class RoomManager {
     if (!human) return;
     human.connected = false;
     human.ws = null;
-    if (!room.game && dropSeat) {
+    if (room.game) {
+      this.replaceHumanWithAI(room, playerId);
+      this.touch(room);
+      if (!room.humans.length || room.humans.every((h) => !h.connected)) {
+        room.emptySince = Date.now();
+      }
+      this.schedule(room);
+      return;
+    }
+    if (dropSeat) {
       room.humans = room.humans.filter((h) => h.id !== playerId);
       this.tokenToRoom.delete(human.token);
       if (room.hostId === playerId) {
@@ -127,9 +136,46 @@ export class RoomManager {
     if (!room.humans.length || room.humans.every((h) => !h.connected)) {
       room.emptySince = Date.now();
     }
-    if (room.game && room.game.phase === PHASE.ROUND_RESULT) {
-      this._maybeAdvanceContinue(room);
+  }
+
+  /** A human who leaves mid-match is replaced by AI so the game continues. */
+  replaceHumanWithAI(room, playerId) {
+    if (!room.game) return { ok: false };
+    const gp = room.game.players.find((p) => p.id === playerId);
+    if (gp && !gp.isAI) gp.isAI = true;
+    const human = room.humans.find((h) => h.id === playerId);
+    if (human) {
+      this.tokenToRoom.delete(human.token);
+      room.humans = room.humans.filter((h) => h.id !== playerId);
+      if (room.hostId === playerId) room.hostId = room.humans[0]?.id ?? null;
     }
+    if (gp && room.game.phase === PHASE.BIDDING && gp.bid == null) {
+      gp.bid = aiBid(gp.hand, room.game.cardsDealt, this.rng);
+      room.game._maybeRevealBids?.();
+    }
+    if (room.game.phase === PHASE.CHOOSING_TIGRESS && room.game.pendingTigress?.playerId === playerId) {
+      room.game.resolveTigress(playerId, false);
+    }
+    if (room.game.pendingAbility) {
+      const actor = room.game.players[room.game.pendingAbility.playerIndex];
+      if (actor?.id === playerId || actor?.isAI) {
+        room.abilityPromptShown = true;
+        room.game.stepPirateAbilityAI();
+        room.abilityPromptShown = false;
+        if (room.game.phase === PHASE.TRICK_RESULT && !room.game.pendingAbility) {
+          room.game.advanceTrickResult();
+        }
+      }
+    }
+    this.touch(room);
+    return { ok: true };
+  }
+
+  quickStart({ name, accountId } = {}) {
+    const { room, player } = this.createRoom({ name, accountId });
+    const started = this.startGame(room, player.id, { skipReady: true });
+    if (started.error) return started;
+    return { ok: true, room, player };
   }
 
   attachSocket(player, ws) {
@@ -186,13 +232,13 @@ export class RoomManager {
     return { ok: true };
   }
 
-  startGame(room, playerId) {
+  startGame(room, playerId, { skipReady = false } = {}) {
     if (room.hostId !== playerId) return { error: "得房主可以開始遊戲。" };
     if (room.game && room.game.phase !== PHASE.GAME_OVER) {
       return { error: "遊戲已經開始。" };
     }
     const others = room.humans.filter((h) => h.id !== playerId);
-    if (others.some((h) => !h.ready)) {
+    if (!skipReady && others.some((h) => !h.ready)) {
       const waiting = others.filter((h) => !h.ready).map((h) => h.name);
       return { error: `仲等緊 ${waiting.join("、")} 準備好。` };
     }

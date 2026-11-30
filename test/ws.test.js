@@ -209,14 +209,10 @@ test("logged-in friends can see online status and join a lobby by invite", async
   assert.equal(inv.fromName, "邀請人");
 
   const guestWelcome = guest.wait((m) => m.type === "welcome");
-  const lobbyTwo = host.wait((m) => m.type === "state" && m.lobbyPlayers?.length === 2);
+  const started = host.wait((m) => m.type === "state" && m.inGame && (m.players || []).length === 5);
   guest.send({ type: "acceptInvite", code: inv.code, name: "被邀請", accountToken: b.token });
   await guestWelcome;
-  const lobby = await lobbyTwo;
-  assert.equal(lobby.lobbyPlayers.length, 2);
-  assert.equal(aiFillPreview(lobby), 3);
+  const play = await started;
+  assert.equal(play.lobbyPlayers.length, 2);
+  assert.equal(play.players.filter((p) => p.isAI).length, 3);
 });
-
-function aiFillPreview(view) {
-  return (view.previewAI || []).length;
-}

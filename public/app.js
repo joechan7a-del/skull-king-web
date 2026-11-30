@@ -9,9 +9,9 @@ function startAssetPreload() {
   let loaded = 0;
   let done = false;
   const listeners = new Set();
-  const state = { loaded: 0, total, done: false, promise: null };
+  const state = { loaded: 0, total, done: false, promise: null, images: [] };
 
-  function tick(ok) {
+  function tick() {
     loaded += 1;
     state.loaded = loaded;
     const progress = total ? loaded / total : 1;
@@ -25,14 +25,62 @@ function startAssetPreload() {
   function loadOne(url) {
     return new Promise((resolve) => {
       const img = new Image();
-      img.onload = img.onerror = () => { tick(); resolve(); };
+      img.decoding = "sync";
+      const finish = () => { tick(); resolve(); };
+      img.onload = () => {
+        if (typeof img.decode === "function") {
+          img.decode().then(finish).catch(finish);
+        } else finish();
+      };
+      img.onerror = finish;
       img.src = url;
+      state.images.push(img);
     });
   }
 
-  state.promise = Promise.all(urls.map(loadOne));
+  state.promise = Promise.all(urls.map(loadOne)).then(() => {
+    mountArtCache(urls);
+  });
   state.onProgress = (fn) => { listeners.add(fn); fn(total ? loaded / total : 1, loaded, total); return () => listeners.delete(fn); };
   return state;
+}
+
+function mountArtCache(urls) {
+  if (typeof document === "undefined") return;
+  let box = document.getElementById("card-art-cache");
+  if (!box) {
+    box = document.createElement("div");
+    box.id = "card-art-cache";
+    box.setAttribute("aria-hidden", "true");
+    document.body.appendChild(box);
+  }
+  const have = new Set([...box.querySelectorAll("img")].map((i) => i.getAttribute("src")));
+  for (const url of urls) {
+    if (have.has(url)) continue;
+    const img = document.createElement("img");
+    img.src = url;
+    img.alt = "";
+    img.width = 1;
+    img.height = 1;
+    img.decoding = "sync";
+    box.appendChild(img);
+  }
+}
+
+function ensureArtReady() {
+  if (assetPreload.done) return Promise.resolve();
+  const el = document.getElementById("asset-loader");
+  if (el) {
+    el.removeAttribute("hidden");
+    el.classList.remove("is-done");
+    el.setAttribute("aria-busy", "true");
+  }
+  return assetPreload.promise.then(() => {
+    if (!el) return;
+    el.classList.add("is-done");
+    el.setAttribute("aria-busy", "false");
+    el.setAttribute("hidden", "");
+  });
 }
 
 function bindAssetLoader() {
@@ -455,7 +503,7 @@ function scoreFloaterHTML(v, playerId, visualIndex) {
 
 function totalRounds(v) {
   const n = Number(v && v.roundsTotal);
-  return Number.isFinite(n) && n > 0 ? n : 5;
+  return Number.isFinite(n) && n > 0 ? n : 3;
 }
 
 function roundRailHTML(v) {
@@ -1380,6 +1428,7 @@ function goHome({ clearToken = false } = {}) {
   state.view = null;
   state.error = "";
   state.pendingRoom = "";
+  state.pendingInviteName = "";
   state.selectedCardId = null;
   state.inspect = null;
   state.scorePeek = false;
@@ -1515,7 +1564,9 @@ function onMessage(msg) {
     return;
   }
   if (msg.type === "inviteSent") {
+    state.pendingInviteName = msg.name || "好友";
     showToast(`已邀請 ${msg.name || "好友"}`);
+    render();
     return;
   }
   if (msg.type === "welcome") {
@@ -1684,7 +1735,7 @@ function leaveConfirmHTML() {
   return "<div class=\"overlay center\" data-act=\"cancel-leave\"><div class=\"sheet\" data-stop=\"1\" data-sheet-dismiss=\"cancel-leave\">" +
     sheetHandleHTML() +
     "<h2>確定離開？</h2>" +
-    "<p>牌局仲進行緊。用同一部電話重新打開呢個連結就可以返嚟繼續。</p>" +
+    "<p>離開之後會由電腦代你繼續，唔可以再返呢場。</p>" +
     "<div class=\"confirm-actions\"><button type=\"button\" class=\"btn btn-sheet\" data-act=\"cancel-leave\">繼續玩</button>" +
     "<button type=\"button\" class=\"btn btn-ink\" data-act=\"confirm-leave\">離開</button></div></div></div>";
 }
@@ -1810,8 +1861,8 @@ app.addEventListener("click", (e) => {
   const cardActs = act === "inspect" || act === "select-card" || act === "play-card";
   const silentActs = t.classList.contains("overlay") && (act === "close-inspect" || act === "close-score-peek" || act === "close-prev-trick" || act === "close-show-code" || act === "cancel-leave");
   if (!cardActs && !silentActs) playUiClick();
-  if (act === "create") createRoom();
-  else if (act === "join") joinRoom();
+  if (act === "create" || act === "quick-start") quickStartGame();
+  else if (act === "join") { setError("而家唔再用房號加入，請等好友邀請，或者自己開始遊戲。"); return; }
   else if (act === "show-login") { state.accountForm = "login"; state.accountError = ""; render(); return; }
   else if (act === "show-register") { state.accountForm = "register"; state.accountError = ""; render(); return; }
   else if (act === "cancel-account") { state.accountForm = "closed"; state.authPasswordDraft = ""; state.accountError = ""; render(); return; }
@@ -1824,10 +1875,13 @@ app.addEventListener("click", (e) => {
     const code = state.invite?.code;
     state.invite = null;
     if (!code) { render(); return; }
-    connect({
-      onOpen() {
-        send({ type: "acceptInvite", code, name: state.name, accountToken: state.accountToken });
-      },
+    ensureArtReady().then(() => {
+      connect({
+        onOpen() {
+          if (state.accountToken) send({ type: "auth", token: state.accountToken });
+          send({ type: "acceptInvite", code, name: state.name, accountToken: state.accountToken });
+        },
+      });
     });
     return;
   }
@@ -1883,11 +1937,12 @@ app.addEventListener("click", (e) => {
       return;
     }
     send({ type: "leave" });
+    goHome({ clearToken: true });
   }
   else if (act === "confirm-leave") {
     state.leaveConfirm = false;
     send({ type: "leave" });
-    if (view?.inGame) goHome({ clearToken: false });
+    goHome({ clearToken: true });
   }
   else if (act === "cancel-leave") {
     state.leaveConfirm = false;
@@ -2177,18 +2232,22 @@ function coinChipHTML() {
 function friendsPanelHTML() {
   if (!state.account) return "";
   const rows = (state.friends || []).map((f) => {
-    const status = f.online ? '<span class="friend-on">上線</span>' : '<span class="friend-off">離線</span>';
-    const canInvite = f.online && !f.inGame && state.screen === "lobby" && state.view && !state.view.inGame;
-    const inviteBtn = canInvite
-      ? `<button type="button" class="btn btn-ghost btn-tiny" data-act="invite-friend" data-id="${escapeHtml(f.id)}">邀請一齊玩</button>`
-      : (f.inGame ? `<span class="sub">打緊</span>` : "");
-    return `<div class="friend-row">
-      <div class="friend-meta"><span class="name">${escapeHtml(f.name)}</span>${status}</div>
-      ${inviteBtn}
+    const canInvite = f.online && !f.inGame && !state.view?.inGame;
+    const status = f.online ? "上線" : "離線";
+    const extra = f.inGame ? `<span class="sub">打緊</span>` : "";
+    const act = canInvite ? ` data-act="invite-friend" data-id="${escapeHtml(f.id)}"` : "";
+    return `<div class="friend-row${canInvite ? " can-invite" : ""}"${act} role="${canInvite ? "button" : "group"}" aria-label="${escapeHtml(f.name)} ${status}">
+      <div class="friend-meta">
+        <span class="friend-light ${f.online ? "on" : "off"}" aria-hidden="true"></span>
+        <span class="name">${escapeHtml(f.name)}</span>
+        <span class="${f.online ? "friend-on" : "friend-off"}">${status}</span>
+      </div>
+      ${extra}
     </div>`;
   }).join("") || `<p class="sub">未有好友。輸入帳號名就可以加。</p>`;
   return `<div class="panel friends-panel">
     <h3>好友</h3>
+    <p class="sub">可以撳上線（綠燈）嘅一位好友，邀請佢入嚟一齊玩。</p>
     <div class="friend-list">${rows}</div>
     <label class="field-label" for="friend-name-input">用帳號名加好友</label>
     <div class="name-edit-row">
@@ -2372,16 +2431,43 @@ function submitAddFriend() {
 
 function submitInviteFriend(friendId) {
   if (!friendId) return;
-  if (!state.view || state.view.phase !== "lobby") {
-    setError("請先開房，喺大廳先可以邀請好友入嚟。");
+  if (!state.accountToken) {
+    setError("請先登入先可以邀請好友。");
     return;
   }
-  send({ type: "inviteFriend", friendId, accountToken: state.accountToken });
+  if (state.view?.inGame) {
+    setError("打緊嘅一場請先離開，再邀請好友一齊玩。");
+    return;
+  }
+  const friend = (state.friends || []).find((f) => f.id === friendId);
+  if (friend) state.pendingInviteName = friend.name;
+  const name = state.name.trim();
+  if (name) localStorage.setItem(NAME_KEY, name);
+  ensureArtReady().then(() => {
+    connect({
+      onOpen() {
+        if (state.accountToken) send({ type: "auth", token: state.accountToken });
+        send({ type: "inviteFriend", friendId, name, accountToken: state.accountToken });
+      },
+    });
+  });
+}
+
+async function quickStartGame() {
+  const name = state.name.trim();
+  if (name) localStorage.setItem(NAME_KEY, name);
+  setError("");
+  await ensureArtReady();
+  connect({
+    onOpen() {
+      if (state.accountToken) send({ type: "auth", token: state.accountToken });
+      send({ type: "quickStart", name, accountToken: state.accountToken || undefined });
+    },
+  });
 }
 
 
 function renderHome() {
-  const prefill = state.joinCode || pathCode();
   const lan = state.lanUrls.length
     ? `<div class="lan-box">同一 Wi-Fi 嘅電話請打開：${state.lanUrls.map((u) => `<code>${escapeHtml(u)}</code>`).join("")}</div>`
     : "";
@@ -2396,27 +2482,18 @@ function renderHome() {
         <h1>骷髏王</h1>
         <div class="en">Skull King</div>
       </div>
-      ${state.token && savedRoomCode() && !pathCode() ? `
-        <div class="resume-bar">
-          <p>你仲有一場未完嘅牌局（房號 ${escapeHtml(savedRoomCode())}）。</p>
-          <button class="btn btn-gold" data-act="resume">返回牌局</button>
-          <button class="btn btn-ghost" data-act="discard-session">開始新遊戲</button>
-        </div>` : ""}
       ${accountBarHTML()}
-      <div class="home-card">
+      <div class="home-start">
         <label class="field-label" for="name-input">你嘅名</label>
         <input id="name-input" maxlength="12" placeholder="你（唔填就叫「你」）" value="${escapeHtml(state.name)}" autocomplete="nickname" />
-        <div class="home-gap"></div>
-        <button class="btn btn-gold" data-act="create">開房</button>
-        <div class="or-row">或者加入</div>
-        ${codeBoxesHTML(prefill)}
-        <p class="home-hint">開房之後把房號或連結傳俾朋友，佢哋輸入同一個號就可以一齊玩。一人開局會配四個電腦補滿五人；加咗好友入嚟就配少啲電腦。第一次玩可以先睇遊戲規則。</p>
+        <button class="btn btn-gold btn-start" data-act="quick-start">開始遊戲</button>
+        <p class="home-hint">撳「開始遊戲」會即刻同四個電腦對手開一場。登入之後可以撳上線（綠燈）嘅一位好友，邀請佢一齊玩；兩個人就配三個電腦，如此類推。第一次玩可以先睇遊戲規則。</p>
         <div class="error-line">${escapeHtml(state.error)}</div>
       </div>
       ${state.account ? friendsPanelHTML() : ""}
       <div class="home-foot">
         <button class="btn-text" data-act="rules">遊戲規則</button>
-        <div class="footer-note">基本規則 · 八爪魚同白鯨 · 5 局 · 暫時唔包括贓物牌</div>
+        <div class="footer-note">基本規則 · 八爪魚同白鯨 · 3 局 · 暫時唔包括贓物牌</div>
         ${location.hostname === "localhost" || location.hostname === "127.0.0.1" ? lan : ""}
         ${a2hsHTML()}
       </div>
@@ -2430,95 +2507,33 @@ function renderLobby() {
   const v = state.view;
   if (!v) return renderHome();
   const humans = v.lobbyPlayers || [];
-  const ai = v.previewAI || [];
-  const host = v.youAreHost;
-  const me = humans.find((p) => p.id === v.yourId);
-  const othersReady = humans.filter((h) => !h.isHost).every((h) => h.ready);
-  const canStart = host && othersReady && humans.length >= 1 && humans.length <= 5;
-
-  const rows = [
-    ...humans.map((h, i) => {
-      const tags = [];
-      if (h.isHost) tags.push(`<span class="pill host">房主</span>`);
-      if (h.ready) tags.push(`<span class="pill">已準備</span>`);
-      if (!h.connected) tags.push(`<span class="pill down">已斷線</span>`);
-      const display = h.id === v.yourId ? (state.name || h.name) : h.name;
-      return `<div class="player-row${h.id === v.yourId ? " me" : ""}">
-        <div class="avatar tone" style="${avatarStyle(h.colorIndex ?? i)}">${escapeHtml((display || "?").slice(0, 1))}</div>
-        <div class="meta">
-          <div class="name">${escapeHtml(display)}${h.id === v.yourId ? "（你）" : ""}</div>
-        </div>
-        ${tags.join("")}
-      </div>`;
-    }),
-    ...ai.map((a, i) => `<div class="player-row">
-      <div class="avatar ai tone" style="${avatarStyle(a.colorIndex ?? (humans.length + i))}">${escapeHtml((a.name || "電").slice(0, 1))}</div>
-      <div class="meta">
-        <div class="name">${escapeHtml(a.name || "電腦補位")}</div>
-        <div class="sub">電腦對手 · 開始後隨機改名入座</div>
-      </div>
-      <span class="pill muted">電腦</span>
-    </div>`),
-  ];
-
+  const waitingName = state.pendingInviteName
+    || humans.find((h) => h.id !== v.yourId)?.name
+    || "好友";
+  const rows = humans.map((h) => {
+    const mine = h.id === v.yourId;
+    const display = mine ? (state.name || h.name) : h.name;
+    return `<div class="player-row${mine ? " me" : ""}">
+      <div class="avatar tone" style="${avatarStyle(h.colorIndex ?? 0)}">${escapeHtml((display || "?").slice(0, 1))}</div>
+      <div class="meta"><div class="name">${escapeHtml(display)}${mine ? "（你）" : ""}</div></div>
+    </div>`;
+  }).join("");
   return `
     ${bannerHTML()}
-    <div class="screen lobby-screen">
+    <div class="screen home waiting-screen">
       <div class="topbar">
-        <button class="btn-text" data-act="leave">離開</button>
-        <h2>大廳</h2>
-        <div class="topbar-right">${coinChipHTML()}${connChipHTML()}${muteToggleHTML()}<button class="btn-text" data-act="rules">規則</button></div>
+        <button class="btn-text" data-act="leave">取消</button>
+        <h2>等緊好友</h2>
+        <div class="topbar-right">${coinChipHTML()}${connChipHTML()}${muteToggleHTML()}</div>
       </div>
-      <div class="code-hero">
-        <div class="label">房號 · 撳下去出示俾朋友</div>
-        <button type="button" class="code" data-act="show-code" aria-label="出示房號">${escapeHtml(v.code)}</button>
-        <div class="code-actions">
-          <button class="btn btn-gold" data-act="show-code">出示房號</button>
-          <button class="btn btn-ghost" data-act="share-room">分享俾朋友</button>
-        </div>
-        <div class="code-actions secondary">
-          <button class="btn btn-ghost" data-act="copy-code">複製房號</button>
-          <button class="btn btn-ghost" data-act="copy-link">複製連結</button>
-        </div>
-        <div class="share-url">${escapeHtml(shareUrl(v.code))}</div>
-      </div>
-      <div class="lobby-scroll">
-      <div class="panel">
-        <h3>玩家人數</h3>
-        <p class="seat-pick-hint">呢個玩法只開五人桌。開始之後會用電腦補滿：一個人就配四個電腦，兩個人就配三個，如此類推；五個人齊就唔使電腦。</p>
-        <div class="seat-row"><span>五人玩法</span><strong>5 人</strong></div>
-      </div>
-      <div class="panel">
-        <h3>玩家</h3>
-        <div class="player-list">${rows.join("") || "<div class='sub'>等緊人加入…</div>"}</div>
-        ${(() => {
-          if (state.lobbyNameDraft == null) state.lobbyNameDraft = state.name || me?.name || "";
-          const draft = state.lobbyNameDraft;
-          return `<div class="lobby-name-edit">
-            <label class="field-label" for="lobby-name-input">改你嘅名</label>
-            <div class="name-edit-row">
-              <input id="lobby-name-input" maxlength="12" value="${escapeHtml(draft)}" autocomplete="nickname" enterkeyhint="done" />
-              <button type="button" class="btn btn-gold" data-act="set-name">確定</button>
-            </div>
-          </div>`;
-        })()}
-      </div>
-      ${state.account ? friendsPanelHTML() : ""}
-      <div class="status">${escapeHtml(v.statusMessage || "")}</div>
-      <div class="error-line">${escapeHtml(state.error)}</div>
-      </div>
-      <div class="lobby-actions">
-        ${!host ? `<p class="start-hint">${me?.ready ? "你已準備好，等房主開始遊戲。" : "撳下面「準備好」，房主先開得局。"}</p>
-        <button class="btn ${me?.ready ? "btn-ghost" : "btn-gold"}" data-act="ready" data-on="${me?.ready ? "1" : "0"}">${me?.ready ? "取消準備" : "準備好"}</button>` : ""}
-        ${host ? `${!canStart ? `<p class="start-hint">${(() => {
-          const waiting = humans.filter((h) => !h.isHost && !h.ready).map((h) => h.name);
-          if (waiting.length) return `等 ${waiting.join("、")} 撳「準備好」先可以開始。`;
-          return "開始之後會用電腦補滿五人。";
-        })()}</p>` : `<p class="start-hint">人齊喇，可以開始。把房號傳俾未入嚟嘅朋友。</p>`}
-        <button class="btn btn-gold${canStart ? " can-start" : ""}" data-act="start" ${canStart ? "" : "disabled"}>開始遊戲</button>` : ""}
+      <div class="home-start">
+        <p>已邀請 <strong>${escapeHtml(waitingName)}</strong>，等緊佢入嚟一齊玩。佢接受之後會即刻開局，再用電腦補滿五人。</p>
+        <div class="player-list">${rows}</div>
+        <div class="status">${escapeHtml(v.statusMessage || "")}</div>
+        <div class="error-line">${escapeHtml(state.error)}</div>
+        <button type="button" class="btn btn-ghost" data-act="leave">取消邀請</button>
       </div>
     </div>
-    ${showCodeHTML(v.code)}
     ${inviteOverlayHTML()}
     ${toastHTML()}
   `;
@@ -2729,7 +2744,7 @@ function circleTableHTML(v) {
         if (!isMe) haptic(10);
       }
       const slam = justPlayed && played.card.special ? " special-slam" : "";
-      if (justPlayed && !isMe) arriveFlag = true;
+      if (justPlayed) arriveFlag = true;
       const animDelay = justPlayed && playInfo.delayMs ? `--play-anim-delay:${playInfo.delayMs}ms;` : "";
       const voidCause = destroyed && isVoidCausePlay(played);
       const midLead = (v.phase === "playing" || v.phase === "choosingTigress")
@@ -2750,7 +2765,8 @@ function circleTableHTML(v) {
     const bustCls = bidLine.busted ? " busted" : "";
     const boomCls = bidLine.explode ? " bust-explode" : "";
     const featured = win || (destroyed && played && isVoidCausePlay(played));
-    const z = bidLine.explode ? 8 : featured ? 7 : thinking ? 6 : 2;
+    const playOrder = played ? (v.trick || []).findIndex((x) => x.playerIndex === playerIndex) + 1 : 0;
+    const z = bidLine.explode ? 24 : featured ? 20 + playOrder : playOrder ? 8 + playOrder : thinking ? 6 : 2;
     return `<div class="seat place-${place} ${thinking ? "thinking" : ""} ${isMe ? "is-me" : ""} ${win ? "winner" : ""}${celebrate}${arrive}${bustCls}${boomCls} ${p.isAI ? "ai-seat" : ""}"
       style="left:${x.toFixed(2)}%;top:${y.toFixed(2)}%;--rot:${rot}deg;--seat-x:${x.toFixed(2)};--seat-y:${y.toFixed(2)};--card-ux:${cardUx.toFixed(4)};--card-uy:${cardUy.toFixed(4)};z-index:${z};${animDelay}">
       ${card}
@@ -3344,7 +3360,7 @@ function renderRules() {
       <div class="rules-page" style="color:var(--cream)">
         <h2 style="color:var(--gold-soft);margin:0 0 12px">骷髏王規則</h2>
         <h3 style="color:var(--gold)">點玩</h3>
-        <p>一共 5 局。第 1 局每人 6 張，之後每局多一張，第 5 局各 10 張。睇完手牌之後，大家一齊預測會贏幾多回合（其他人嘅叫牌要等齊先睇到）。估中先有分，估錯就扣分。叫 0 即係預測一個回合都唔贏。</p>
+        <p>一共 3 局。第 1 局每人 6 張，之後每局多一張，第 3 局各 8 張。睇完手牌之後，大家一齊預測會贏幾多回合（其他人嘅叫牌要等齊先睇到）。估中先有分，估錯就扣分。叫 0 即係預測一個回合都唔贏。</p>
         <h3 style="color:var(--gold)">特殊牌係咩？</h3>
         <p>特殊牌隨時可出，唔使跟花。牌局入面撳「牌義」，或者手牌右上角嘅「？」，可以隨時再睇。</p>
         <p><strong>母老虎</strong>：出牌時要宣布當海盜定逃脫。當海盜就可以搶回合；當逃脫就盡量唔贏回合。</p>
@@ -3409,7 +3425,6 @@ async function boot() {
   bindKeyboardInset();
   await loadAccount();
   render();
-  tryResume();
   if (state.accountToken && !state.ws) {
     connect({
       onOpen() {

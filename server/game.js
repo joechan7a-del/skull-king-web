@@ -24,8 +24,8 @@ export const PHASE = {
   GAME_OVER: "gameOver",
 };
 
-/** A match has five rounds. Round n deals n + 5 cards (6 through 10). */
-export const TOTAL_ROUNDS = 5;
+/** A match has three rounds. Round n deals n + 5 cards (6, 7, then 8). */
+export const TOTAL_ROUNDS = 3;
 export function cardsDealtForRound(round) {
   return round + 5;
 }
