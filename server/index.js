@@ -37,12 +37,12 @@ function sendAccount(res, status, payload) {
 }
 
 app.get("/api/health", (_req, res) => {
-  res.json({ ok: true, name: "骷髏王" });
+  res.json({ ok: true, name: "海賊王" });
 });
 
 app.get("/api/info", (_req, res) => {
   res.json({
-    name: "骷髏王",
+    name: "海賊王",
     port: PORT,
     lanUrls: lanUrls(PORT),
   });
@@ -540,7 +540,7 @@ export async function start(port = PORT, host = HOST) {
     server.listen(port, host, () => {
       const actual = server.address().port;
       const urls = lanUrls(actual);
-      console.log(`骷髏王已啟動： http://localhost:${actual}`);
+      console.log(`海賊王已啟動： http://localhost:${actual}`);
       if (urls.length) {
         console.log("同一網絡嘅電話可以打開：");
         for (const u of urls) console.log(`  ${u}`);

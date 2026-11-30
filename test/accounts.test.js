@@ -175,7 +175,8 @@ test("login, friends and fill copy is in the client, and passwords are never log
   assert.match(js, /data-act="invite-friend"/);
   assert.match(js, /上線/);
   assert.match(js, /邀請佢入嚟一齊玩/);
-  assert.match(js, /四個電腦對手/);
+  assert.match(js, /data-act="quick-start"/);
+  assert.match(js, /本桌固定五人/);
   assert.match(js, /friend-light/);
   assert.match(rooms, /開始後會加 \$\{aiCount\} 個電腦補滿五人/);
   assert.match(accounts, /timingSafeEqual/);

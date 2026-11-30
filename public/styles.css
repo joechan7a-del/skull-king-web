@@ -95,7 +95,7 @@ input:focus { border-color: var(--gold); box-shadow: 0 0 0 3px rgba(237, 191, 89
 
 /* Home */
 .home { justify-content: flex-start; text-align: center; gap: 8px; overflow-x: hidden; overflow-y: auto; -webkit-overflow-scrolling: touch; overscroll-behavior: contain; }
-.brand { padding-top: 0; flex: 0 1 auto; min-height: 0; }
+.brand { padding-top: 12px; flex: 0 1 auto; min-height: 0; position: relative; z-index: 1; margin-bottom: 4px; }
 .brand-cover {
   width: min(132px, 34vw);
   max-height: min(22svh, 160px);
@@ -129,12 +129,15 @@ input:focus { border-color: var(--gold); box-shadow: 0 0 0 3px rgba(237, 191, 89
 .brand-mark svg { width: 100%; height: 100%; }
 .brand h1 {
   margin: 0;
+  padding: 0 72px;
   font-family: "Chiron Sung HK", "Songti TC", "Noto Serif TC", "PMingLiU", "Songti SC", serif;
   font-size: clamp(26px, 7vw, 36px);
   font-weight: 700;
   color: var(--gold-soft);
   letter-spacing: 0.08em;
   line-height: 1.1;
+  position: relative;
+  z-index: 1;
 }
 .brand .en {
   margin-top: 2px;
@@ -748,6 +751,10 @@ input:focus { border-color: var(--gold); box-shadow: 0 0 0 3px rgba(237, 191, 89
   width: 0;
   height: 0;
   z-index: 5;
+  transform: translateY(-8px);
+}
+.seat.place-bottom .seat-info {
+  transform: translateY(-14px);
 }
 .seat .avatar {
   width: 32px;
@@ -1872,12 +1879,50 @@ input:focus { border-color: var(--gold); box-shadow: 0 0 0 3px rgba(237, 191, 89
 }
 
 .hand .sk-wrap.deal-in {
-  animation: deal-land 0.2s ease-out both;
-  animation-delay: calc(var(--deal-i, 0) * 32ms + var(--deal-base, 0ms));
+  animation: deal-land 0.4s ease-out both;
+  animation-delay: calc(var(--deal-i, 0) * 150ms + var(--deal-base, 0ms));
 }
 @keyframes deal-land {
-  from { opacity: 0; transform: translateY(-36px) scale(0.88); }
+  from { opacity: 0; transform: translateY(-72px) scale(0.82); }
   to { opacity: 1; transform: none; }
+}
+
+.deal-layer {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 18;
+  overflow: visible;
+}
+.deal-fly {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 40px;
+  margin-left: 0;
+  margin-top: 0;
+  animation: deal-to-seat 0.4s ease-out both;
+  animation-delay: calc(var(--deal-wave, 0) * 150ms + var(--deal-seat, 0) * 50ms + var(--deal-base, 0ms));
+  z-index: 18;
+}
+.deal-fly .sk-card { width: 40px; height: auto; }
+@keyframes deal-to-seat {
+  from {
+    left: 50%;
+    top: 50%;
+    opacity: 0;
+    transform: translate(-50%, -50%) scale(0.7) rotate(-10deg);
+  }
+  18% { opacity: 1; }
+  to {
+    left: var(--end-x);
+    top: var(--end-y);
+    opacity: 1;
+    transform: translate(-50%, -50%) scale(0.88) rotate(var(--deal-rot, 0deg));
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .deal-fly, .hand .sk-wrap.deal-in { animation: none; }
 }
 
 .seat-card.fly-win {
@@ -2996,14 +3041,15 @@ body.dragging-card { cursor: grabbing; }
 }
 
 .pirate-ability-overlay {
-  position: absolute;
-  left: 10px;
-  right: 10px;
-  bottom: calc(var(--dock-reserve, 208px) + 8px);
-  z-index: 16;
-  pointer-events: none;
+  position: fixed;
+  inset: 0;
+  z-index: 80;
+  pointer-events: auto;
   display: flex;
+  align-items: center;
   justify-content: center;
+  padding: 16px;
+  background: #0c0d0b;
 }
 .pirate-ability-card {
   pointer-events: auto;
@@ -3072,12 +3118,30 @@ body.dragging-card { cursor: grabbing; }
 }
 .account-bar {
   width: min(100%, 420px);
-  margin: 0 auto 14px;
+  margin: 10px auto 14px;
   padding: 14px 16px;
   border-radius: 16px;
   background: rgba(18, 14, 10, 0.45);
   border: 1px solid rgba(237, 191, 89, 0.18);
+  position: relative;
+  z-index: 2;
+  flex: 0 0 auto;
 }
+.account-label {
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  color: var(--white-70);
+  margin-right: 6px;
+}
+.account-line {
+  display: flex;
+  align-items: baseline;
+  gap: 4px;
+  min-width: 0;
+}
+.account-identity { min-width: 0; flex: 1; text-align: left; }
+.settle-total { margin: 8px 0 4px; font-size: 16px; }
 .account-bar h3 { margin: 0 0 6px; font-size: 16px; }
 .account-bar .field-label { margin-top: 8px; }
 .account-bar input { width: 100%; padding: 11px 14px; margin-bottom: 4px; }
@@ -3136,4 +3200,34 @@ body.dragging-card { cursor: grabbing; }
   overflow: hidden;
   clip: rect(0, 0, 0, 0);
   pointer-events: none;
+}
+
+/* c33 formal rules card illustrations */
+.rules-card-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 8px 0 14px;
+  justify-content: flex-start;
+}
+.rules-card {
+  margin: 0;
+  width: calc((100% - 24px) / 4);
+  min-width: 64px;
+  max-width: 96px;
+  text-align: center;
+}
+.rules-card img {
+  width: 100%;
+  height: auto;
+  border-radius: 6px;
+  background: #efe4c8;
+  display: block;
+  box-shadow: 0 2px 8px rgba(0,0,0,0.35);
+}
+.rules-card figcaption {
+  font-size: 11px;
+  margin-top: 4px;
+  color: var(--cream);
+  line-height: 1.3;
 }

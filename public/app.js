@@ -345,11 +345,11 @@ function maybeAnnounceTurn(v) {
 }
 
 const FLOURISH_TEXT = {
-  mermaid: "人魚出咗！",
-  pirate: "海盜出咗！",
-  skullKing: "骷髏王出咗！",
-  kraken: "八爪魚出咗！",
-  whiteWhale: "白鯨出咗！",
+  mermaid: "人魚出場！",
+  pirate: "海盜出場！",
+  skullKing: "海賊王出場！",
+  kraken: "八爪魚出場！",
+  whiteWhale: "白鯨出場！",
 };
 
 function playBeepSequence() { playUiClick(); }
@@ -686,10 +686,10 @@ async function shareRoom() {
   const code = state.code || state.view?.code || "";
   if (!code) return;
   const url = shareUrl(code);
-  const text = `一齊嚟玩骷髏王！房號 ${code}\n${url}`;
+  const text = `一起來玩海賊王！房號 ${code}\n${url}`;
   if (typeof navigator.share === "function") {
     try {
-      await navigator.share({ title: "骷髏王", text, url });
+      await navigator.share({ title: "海賊王", text, url });
     } catch (err) {
       const msg = String(err?.name || "") + " " + String(err?.message || "");
       const cancelled = /AbortError|cancel|abort/i.test(msg);
@@ -736,7 +736,7 @@ function resultsShareText(v) {
   const headline = winner
     ? `${winner.name}${winner.id === v.yourId ? "（你）" : ""}勝出！`
     : "呢場打和。";
-  return `骷髏王戰績\n${headline}\n${lines.join("\n")}\n一齊嚟玩：${LIVE_SHARE_URL}`;
+  return `海賊王戰績\n${headline}\n${lines.join("\n")}\n一起來玩：${LIVE_SHARE_URL}`;
 }
 
 async function shareResults() {
@@ -745,7 +745,7 @@ async function shareResults() {
   const text = resultsShareText(v);
   if (typeof navigator.share === "function") {
     try {
-      await navigator.share({ title: "骷髏王戰績", text, url: LIVE_SHARE_URL });
+      await navigator.share({ title: "海賊王戰績", text, url: LIVE_SHARE_URL });
     } catch (err) {
       const msg = String(err?.name || "") + " " + String(err?.message || "");
       const cancelled = /AbortError|cancel|abort/i.test(msg);
@@ -1445,6 +1445,8 @@ function goHome({ clearToken = false } = {}) {
   clearTimeout(state.shakeTimer);
   state.roundSplash = null;
   clearTimeout(state.splashTimer);
+  state.dealingKey = "";
+  clearTimeout(state.dealTimer);
   state.trickCaptionKey = "";
   clearTimeout(state.trickCaptionTimer);
   state.confetti = null;
@@ -1521,7 +1523,19 @@ function connect({ onOpen } = {}) {
 }
 
 function scheduleReconnect() {
-  if (state.screen === "home" && !state.token && !state.accountToken) return;
+  if (state.screen === "home") {
+    if (!state.accountToken) return;
+    clearTimeout(retryTimer);
+    retryTimer = setTimeout(() => {
+      connect({
+        onOpen() {
+          if (state.accountToken) send({ type: "auth", token: state.accountToken });
+        },
+      });
+    }, retryDelay);
+    retryDelay = Math.min(5000, retryDelay * 1.6);
+    return;
+  }
   if (!state.token && !state.pendingRoom && !state.accountToken) return;
   clearTimeout(retryTimer);
   retryTimer = setTimeout(() => {
@@ -1735,7 +1749,7 @@ function leaveConfirmHTML() {
   return "<div class=\"overlay center\" data-act=\"cancel-leave\"><div class=\"sheet\" data-stop=\"1\" data-sheet-dismiss=\"cancel-leave\">" +
     sheetHandleHTML() +
     "<h2>確定離開？</h2>" +
-    "<p>離開之後會由電腦代你繼續，唔可以再返呢場。</p>" +
+    "<p>若於一分鐘內返回，仍可回到同一座位。逾時則由電腦代為出牌。</p>" +
     "<div class=\"confirm-actions\"><button type=\"button\" class=\"btn btn-sheet\" data-act=\"cancel-leave\">繼續玩</button>" +
     "<button type=\"button\" class=\"btn btn-ink\" data-act=\"confirm-leave\">離開</button></div></div></div>";
 }
@@ -1942,7 +1956,7 @@ app.addEventListener("click", (e) => {
   else if (act === "confirm-leave") {
     state.leaveConfirm = false;
     send({ type: "leave" });
-    goHome({ clearToken: true });
+    goHome({ clearToken: false });
   }
   else if (act === "cancel-leave") {
     state.leaveConfirm = false;
@@ -2261,7 +2275,9 @@ function accountBarHTML() {
   if (state.account) {
     return `<div class="account-bar">
       <div class="account-who">
-        <div class="account-name">${escapeHtml(state.account.name)}</div>
+        <div class="account-identity">
+          <div class="account-line"><span class="account-label">Account:</span> <span class="account-name">${escapeHtml(state.account.name)}</span></div>
+        </div>
         ${coinChipHTML()}
       </div>
       <button type="button" class="btn-text" data-act="logout-account">登出</button>
@@ -2479,15 +2495,14 @@ function renderHome() {
         <div class="brand-cover">
           <img src="/cover.jpg" width="858" height="1200" alt="One Piece Skull King 封面" />
         </div>
-        <h1>骷髏王</h1>
+        <h1>海賊王</h1>
         <div class="en">Skull King</div>
       </div>
       ${accountBarHTML()}
       <div class="home-start">
-        <label class="field-label" for="name-input">你嘅名</label>
+        <label class="field-label" for="name-input">Name:</label>
         <input id="name-input" maxlength="12" placeholder="你（唔填就叫「你」）" value="${escapeHtml(state.name)}" autocomplete="nickname" />
         <button class="btn btn-gold btn-start" data-act="quick-start">開始遊戲</button>
-        <p class="home-hint">撳「開始遊戲」會即刻同四個電腦對手開一場。登入之後可以撳上線（綠燈）嘅一位好友，邀請佢一齊玩；兩個人就配三個電腦，如此類推。第一次玩可以先睇遊戲規則。</p>
         <div class="error-line">${escapeHtml(state.error)}</div>
       </div>
       ${state.account ? friendsPanelHTML() : ""}
@@ -2696,6 +2711,39 @@ function isJustPlayed(cardId) {
   return info;
 }
 
+const DEAL_WAVE_MS = 150;
+const DEAL_SEAT_STAGGER = 50;
+const DEAL_FLY_MS = 400;
+const DEAL_FADE_MS = 220;
+
+function dealAnimTotal(cardsDealt, seats = 5) {
+  const waves = Math.max(1, Number(cardsDealt) || 1);
+  const n = Math.max(1, Number(seats) || 5);
+  return (waves - 1) * DEAL_WAVE_MS + (n - 1) * DEAL_SEAT_STAGGER + DEAL_FLY_MS + DEAL_FADE_MS;
+}
+
+function dealOverlayHTML(v) {
+  if (!state.dealingKey || v?.phase !== "bidding") return "";
+  if (prefersReducedMotion()) return "";
+  const players = v.players || [];
+  const n = Math.max(players.length, 1);
+  const waves = v.cardsDealt || 6;
+  const { rx, ry } = seatRadii(n);
+  const elapsed = performance.now() - state.dealStartedAt;
+  const parts = [];
+  for (let wave = 0; wave < waves; wave++) {
+    for (let i = 0; i < n; i++) {
+      const angleDeg = 90 + i * (360 / n);
+      const rad = (angleDeg * Math.PI) / 180;
+      const x = 50 + Math.cos(rad) * rx;
+      const y = 50 + Math.sin(rad) * ry;
+      const rot = i % 2 === 0 ? 8 : -8;
+      parts.push(`<div class="deal-fly" style="--end-x:${x.toFixed(2)}%;--end-y:${y.toFixed(2)}%;--deal-wave:${wave};--deal-seat:${i};--deal-rot:${rot}deg;--deal-base:${-elapsed}ms">${cardBackHTML({ compact: true })}</div>`);
+    }
+  }
+  return `<div class="deal-layer" aria-hidden="true">${parts.join("")}</div>`;
+}
+
 function circleTableHTML(v) {
   const players = v.players || [];
   const n = Math.max(players.length, 1);
@@ -2793,17 +2841,21 @@ function circleTableHTML(v) {
   let center = "";
   const hasCards = (v.trick || []).length > 0;
   if (v.phase === "trickResult") center = "";
-  else if (destroyed) center = `<div class="table-center void">呢個回合作廢，無人贏</div>`;
+  else if (destroyed) center = `<div class="table-center void">本回合作廢，無人獲勝</div>`;
   else if (!hasCards && bidding) center = `<div class="table-center dim">叫牌中</div>`;
-  else if (!hasCards) center = `<div class="table-center dim">呢個回合尚未出牌</div>`;
+  else if (!hasCards) center = `<div class="table-center dim">本回合尚未出牌</div>`;
   else center = "";
 
   const led = ledSuitActive(v);
   const suitClass = led ? ` suit-${led}` : "";
+  if (state.dealingKey && bidding) {
+    center = `<div class="table-center dim">正在派牌</div>`;
+  }
   return `<div class="circle-wrap">
     <div class="circle-table n-${n} ${destroyed ? "destroyed" : ""}" role="group" aria-label="牌桌，出牌順序順時針">
       <div class="table-felt felt-rich${suitClass}">${tableArrowsSVG()}${center}</div>
       ${seats}
+      ${dealOverlayHTML(v)}
     </div>
   </div>`;
 }
@@ -2917,7 +2969,7 @@ function prevTrickSheetHTML(v) {
   const winnerName = winner?.name || t.cards.find((c) => c.playerIndex === t.winnerIndex)?.playerName || "";
   let result;
   if (t.explanation) result = t.explanation;
-  else if (t.destroyed) result = "呢個回合作廢，無人贏（八爪魚或白鯨）。";
+  else if (t.destroyed) result = "本回合作廢，無人獲勝（八爪魚或白鯨）。";
   else result = `${winnerName || "有人"}贏咗呢個回合。`;
   const plays = (t.cards || []).map((played) => {
     const mine = (v.players || [])[played.playerIndex]?.id === v.yourId;
@@ -2976,16 +3028,16 @@ function confirmBarHTML(v) {
     : `${SUIT_INFO[card.suit]?.shortName || ""}${card.rank}`;
   if (card.special === "tigress") {
     return `<div class="confirm-bar">
-      <p>已揀<strong>母老虎</strong>。請宣布點出，確定之後先會出牌。</p>
+      <p>已選擇<strong>母老虎</strong>。請宣布其身分，確定後方會出牌。</p>
       <div class="confirm-actions">
         <button class="btn btn-sheet" data-act="cancel-play">取消</button>
-        <button class="btn btn-gold" data-act="confirm-tig-pirate">確定當海盜出</button>
-        <button class="btn btn-ink" data-act="confirm-tig-escape">確定當逃脫出</button>
+        <button class="btn btn-gold" data-act="confirm-tig-pirate">確定作海盜打出</button>
+        <button class="btn btn-ink" data-act="confirm-tig-escape">確定作逃脫打出</button>
       </div>
     </div>`;
   }
   return `<div class="confirm-bar">
-    <p>已揀<strong>${escapeHtml(name)}</strong>。確定之後先會出牌。</p>
+    <p>已選擇<strong>${escapeHtml(name)}</strong>。確定後方會出牌。</p>
     <div class="confirm-actions">
       <button class="btn btn-sheet" data-act="cancel-play">取消</button>
       <button class="btn btn-gold" data-act="confirm-play">確定出牌</button>
@@ -3046,6 +3098,7 @@ function renderTable() {
       </div>
     </div>`;
     }
+    if (state.dealingKey && !alreadyBid) bidPanel = "";
   }
 
     const legal = new Set(v.legalCardIds || []);
@@ -3068,7 +3121,7 @@ function renderTable() {
       }
     } else if (state.dealingKey === dealKey) {
       const elapsed = performance.now() - state.dealStartedAt;
-      const total = 32 * Math.max(0, handCards.length - 1) + 200;
+      const total = dealAnimTotal(v.cardsDealt || handCards.length, (v.players || []).length);
       if (elapsed < total) {
         dealing = true;
         dealBaseMs = -elapsed;
@@ -3077,6 +3130,16 @@ function renderTable() {
       }
     }
   }
+  if (dealing) {
+    const elapsed = performance.now() - state.dealStartedAt;
+    const total = dealAnimTotal(v.cardsDealt || handCards.length, (v.players || []).length);
+    clearTimeout(state.dealTimer);
+    state.dealTimer = setTimeout(() => {
+      state.dealingKey = "";
+      render();
+    }, Math.max(16, total - elapsed));
+  }
+  if (dealing && !alreadyBid) bidPanel = "";
   const canBidNow = bidding && !(alreadyBid && !state.editingBid);
   if (state.handCollapsed && ((canPlay && v.phase === "playing") || canBidNow)) {
     state.handCollapsed = false;
@@ -3238,14 +3301,14 @@ function pirateAbilityHTML(v) {
     const max = ab.cardsDealt ?? bid;
     const minus = bid <= 0 ? "disabled" : "";
     const plus = bid >= max ? "disabled" : "";
-    body = `<p>而家叫牌係 ${bid}。你可以 +1、−1，或者保持不變。</p>
+    body = `<p>目前的預測為 ${bid}。可將預測加一、減一，或保持不變。</p>
       <div class="pirate-ability-actions">
         <button type="button" class="btn btn-sheet" data-act="pirate-harry" data-delta="-1" ${minus}>−1</button>
         <button type="button" class="btn btn-gold" data-act="pirate-harry" data-delta="0">不變</button>
         <button type="button" class="btn btn-sheet" data-act="pirate-harry" data-delta="1" ${plus}>+1</button>
       </div>`;
   } else {
-    body = `<p>${escapeHtml(pirateAbilityHelp(ab) || "請使用呢個海盜能力。")}</p>`;
+    body = `<p>${escapeHtml(pirateAbilityHelp(ab) || "請使用此海盜能力。")}</p>`;
   }
   return `<div class="pirate-ability-overlay" role="dialog" aria-label="海盜能力">
     <div class="pirate-ability-card">
@@ -3259,15 +3322,15 @@ function pirateAbilityHTML(v) {
 function tigressHTML() {
   return `<div class="overlay center">
     <div class="sheet">
-      <h2>母老虎係咩？</h2>
-      <p>母老虎係一張要「變身」嘅特殊牌：出嚟嗰陣你要即場宣布佢當海盜定逃脫。佢本身冇第三種打法，亦唔使跟花。</p>
+      <h2>母老虎如何打出？</h2>
+      <p>母老虎為須即時宣布身分的特殊牌：打出時須選擇作海盜或逃脫。並無第三種打法，亦無須跟花。</p>
       <div class="tig-choices">
-        <button class="btn btn-gold" data-act="tig-pirate">當海盜出</button>
-        <p class="tig-explain">同普通海盜一樣，可以搶回合；如果捕獲人魚（而且呢個回合冇骷髏王），估中叫牌仲可以加分。</p>
-        <button class="btn btn-ink" data-act="tig-escape">當逃脫出</button>
-        <p class="tig-explain">同逃脫一樣，通常唔會贏回合。適合你已經贏夠，唔想再攞回合嘅時候。</p>
+        <button class="btn btn-gold" data-act="tig-pirate">作海盜打出</button>
+        <p class="tig-explain">與普通海盜相同，可以爭奪回合；若捕獲人魚（且本回合沒有海賊王），預測正確時尚可獲得獎勵。</p>
+        <button class="btn btn-ink" data-act="tig-escape">作逃脫打出</button>
+        <p class="tig-explain">與逃脫相同，通常不會贏得回合。已達預測、不欲再取回合時可如此打出。</p>
       </div>
-      <button class="btn btn-sheet" data-act="tig-cancel" style="width:100%">取消，換第二張</button>
+      <button class="btn btn-sheet" data-act="tig-cancel" style="width:100%">取消，改選其他牌</button>
     </div>
   </div>`;
 }
@@ -3281,6 +3344,35 @@ function scoreHTML(v) {
       state.seenGameOverKey = key;
       haptic(28);
     }
+    const me = (v.players || []).find((p) => p.id === v.yourId);
+    const myScore = me?.score ?? 0;
+    let coinLine = "";
+    if (v.coinAward) {
+      const raw = v.coinAward.score;
+      const coins = v.coinAward.coins;
+      const bal = v.coinAward.balance;
+      coinLine = `<p class="coin-award">獲得 <strong>${coins}</strong> 金幣${raw < 0 ? "（負分按零計算）" : ""}` +
+        (bal != null ? `（現時共 ${bal}）` : "") + "。</p>";
+    } else if (state.account) {
+      coinLine = `<p class="coin-award">完場金幣將記入你的帳號。</p>`;
+    }
+    const hostBtns = v.youAreHost
+      ? `<div class="actions">
+        <button class="btn btn-ink" data-act="back-lobby">返回大廳</button>
+        <button class="btn btn-gold" data-act="play-again">再來一場</button>
+      </div>`
+      : `<p>請等候房主決定再來一場或返回大廳。</p>`;
+    return `<div class="overlay center">
+    <div class="sheet">
+      <h2>完場結算</h2>
+      <p>${escapeHtml(v.statusMessage || "")}</p>
+      ${podiumHTML(v)}
+      <p class="settle-total">三局合計，你的總分為 <strong>${myScore}</strong> 分。</p>
+      ${coinLine}
+      <div class="actions"><button type="button" class="btn btn-ghost" data-act="share-results">分享戰績</button></div>
+      ${hostBtns}
+    </div>
+  </div>`;
   }
   const meRow = (latest?.rows || []).find((r) => r.playerId === v.yourId);
   const rows = (latest?.rows || [])
@@ -3301,10 +3393,10 @@ function scoreHTML(v) {
   if (meRow) {
     const made = meRow.bid === meRow.taken;
     const busted = meRow.taken > meRow.bid;
-    const kicker = made ? "叫中！" : busted ? "爆咗" : "贏唔夠回合";
+    const kicker = made ? "預測正確" : busted ? "超出預測" : "未達預測";
     mineSummary = `<div class="score-hero ${made ? "made" : busted ? "missed bust" : "missed short"}">
       <div class="hero-kicker">${kicker}</div>
-      <p>你叫 ${meRow.bid} 贏 ${meRow.taken}，叫牌分 ${signed(meRow.bidPoints)}${meRow.bonus ? `，獎勵 +${meRow.bonus}` : ""}${meRow.rascalPoints ? `，旁注 ${signed(meRow.rascalPoints)}` : ""}，本局 ${signed(meRow.roundTotal)}</p>
+      <p>你預測 ${meRow.bid}、贏得 ${meRow.taken}，叫牌分 ${signed(meRow.bidPoints)}${meRow.bonus ? `，獎勵 +${meRow.bonus}` : ""}${meRow.rascalPoints ? `，旁注 ${signed(meRow.rascalPoints)}` : ""}，本局 ${signed(meRow.roundTotal)}</p>
       <div class="hero-total">總分 <strong>${meRow.runningTotal}</strong></div>
       ${over && v.coinAward ? `<p class="coin-award">完場金幣：${v.coinAward.score < 0 ? "負分當零" : `總分 ${v.coinAward.score}`}，獲得 <strong>${v.coinAward.coins}</strong> 金幣${v.coinAward.balance != null ? `（而家共 ${v.coinAward.balance}）` : ""}。</p>` : (over && state.account ? `<p class="coin-award">完場金幣會加喺你嘅帳號。</p>` : "")}
     </div>`;
@@ -3349,6 +3441,9 @@ function scoreHTML(v) {
 }
 
 function renderRules() {
+  const fig = (file, caption) =>
+    `<figure class="rules-card"><img src="/cards/${file}.webp?v=c33" alt="${caption}" width="784" height="1100" /><figcaption>${caption}</figcaption></figure>`;
+  const row = (...items) => `<div class="rules-card-row">${items.join("")}</div>`;
   return `
     ${bannerHTML()}
     <div class="screen rules-screen">
@@ -3358,33 +3453,43 @@ function renderRules() {
         <span></span>
       </div>
       <div class="rules-page" style="color:var(--cream)">
-        <h2 style="color:var(--gold-soft);margin:0 0 12px">骷髏王規則</h2>
-        <h3 style="color:var(--gold)">點玩</h3>
-        <p>一共 3 局。第 1 局每人 6 張，之後每局多一張，第 3 局各 8 張。睇完手牌之後，大家一齊預測會贏幾多回合（其他人嘅叫牌要等齊先睇到）。估中先有分，估錯就扣分。叫 0 即係預測一個回合都唔贏。</p>
-        <h3 style="color:var(--gold)">特殊牌係咩？</h3>
-        <p>特殊牌隨時可出，唔使跟花。牌局入面撳「牌義」，或者手牌右上角嘅「？」，可以隨時再睇。</p>
-        <p><strong>母老虎</strong>：出牌時要宣布當海盜定逃脫。當海盜就可以搶回合；當逃脫就盡量唔贏回合。</p>
-        <p><strong>逃脫</strong>：通常唔會贏回合。<strong>海盜</strong>大過人魚同數字牌。<strong>人魚</strong>大過數字牌，而且可以捕獲骷髏王。<strong>骷髏王</strong>大過海盜，但會被人魚捕獲。</p>
-        <p><strong>八爪魚</strong>會食咗整個回合，無人贏。<strong>白鯨</strong>令特殊牌作廢，由最高點數嘅數字牌贏。</p>
+        <h2 style="color:var(--gold-soft);margin:0 0 12px">海賊王規則</h2>
+
+        <h3 style="color:var(--gold)">賽制</h3>
+        <p>本遊戲共三局。第一局各發六張，其後每局多發一張，第三局各發八張。發牌後，各玩家須同時預測自己將贏得的回合數目（須待全員完成後，方可看到他人的預測）。預測正確方可得分；預測錯誤則扣分。預測為零，即表示該局不打算贏得任何回合。</p>
+
+        <h3 style="color:var(--gold)">牌張</h3>
+        <p>本版本使用 74 張家規組牌。數字牌如下：黃（寶藏箱）、綠（鸚鵡）、紫（海盜地圖）各 1–14；黑（骷髏旗）為王牌，1–13 各一張，另有黑 14 兩張。特殊牌為逃脫五張、海盜五張、人魚兩條、母老虎兩張、海賊王、八爪魚與白鯨各一張。</p>
+        ${row(fig("yellow-14", "黃 14 寶藏箱"), fig("green-14", "綠 14 鸚鵡"), fig("purple-14", "紫 14 海盜地圖"), fig("black-14", "黑 14 骷髏旗"))}
+        <p>特殊牌可隨時打出，無須跟花。對局中可開啟「牌義」隨時再閱。</p>
+        ${row(fig("escape", "逃脫"), fig("pirate-0", "海盜"), fig("mermaid-0", "人魚"), fig("tigress-0", "母老虎"), fig("skullKing", "海賊王"), fig("kraken", "八爪魚"), fig("whiteWhale", "白鯨"))}
+        <p><strong>逃脫</strong>：通常不會贏得回合。<strong>海盜</strong>大於人魚及數字牌。<strong>人魚</strong>大於數字牌，並且可以捕獲海賊王。<strong>海賊王</strong>大於海盜，但會被人魚捕獲。<strong>母老虎</strong>打出時須宣布作海盜或逃脫。<strong>八爪魚</strong>使本回合作廢，無人獲勝。<strong>白鯨</strong>使特殊牌作廢，由點數最高的數字牌獲勝。</p>
+
         <h3 style="color:var(--gold)">出牌</h3>
-        <p>第一張有花色嘅牌決定呢個回合要跟嘅花。如果你出數字牌，有嗰種花就要跟。逃脫、海盜、人魚、母老虎、骷髏王、八爪魚同白鯨隨時都可以出，唔使跟花。黑色骷髏旗係王牌，大過其他三種顏色嘅數字牌。</p>
-        <p>如果第一張係逃脫或「母老虎當逃脫」，之後第一張數字牌先定花。如果第一張係人魚、海盜、骷髏王、「母老虎當海盜」、八爪魚或白鯨，呢個回合就冇得跟花，各人可以出任何牌。如果花色已經定咗，之後先出白鯨，之後出數字牌嘅人仍然要跟嗰個已定花色。</p>
-        <h3 style="color:var(--gold)">誰贏呢個回合</h3>
-        <p>人魚可以捕獲骷髏王。骷髏王大過海盜。海盜大過人魚同所有數字牌。幾個海盜或者兩條人魚一齊出現，先出嗰張贏。如果人魚、海盜同骷髏王同時出現，一定係人魚贏，而且只計人魚捕骷髏王嘅獎勵。全部都係逃脫，就由先出嗰個人贏。出母老虎時要即時宣布當海盜定逃脫。</p>
-        <h3 style="color:var(--gold)">進階海盜能力</h3>
-        <p>呢個版本啟用官方 2021 年進階海盜能力。你必須用嗰張具名海盜自己贏回合先觸發（淨係捕獲對手出嘅海盜唔算）。能力要即時使用，唔會留到下一局。母老虎當海盜出冇獨特能力。巨人哈利（Harry the Giant）喺一局最後一回合贏咗都可以用；其餘四個能力喺最後一回合唔會發動，因為已經冇作用。</p>
-        <p><strong>蘿茜·德蘭尼（Rosie D'Laney，Big Mum）</strong>：揀邊個做下一回合領牌，包括你自己。</p>
-        <p><strong>大盜賓特（Bendt the Bandit，Marshall D. Teach）</strong>：從呢一局剩低未發嘅牌加 2 張入手，然後從手牌棄 2 張。</p>
-        <p><strong>羅阿坦惡漢（Rascal of Roatan，Shanks）</strong>：旁注 0、10 或 20 分。呢局估中叫牌就加呢啲分，估唔中就扣。</p>
-        <p><strong>胡安妮塔（Juanita Jade，Kaido）</strong>：私下睇呢一局未發嘅牌（其他人睇唔到）。</p>
-        <p><strong>巨人哈利（Harry the Giant，Edward Newgate）</strong>：可以將自己嘅叫牌 +1、−1，或者保持不變。</p>
-        <p>八爪魚會食咗整個回合：無人贏、牌亦唔算被捕獲（冇捕獲獎勵）。下一回合由「如果冇出八爪魚會贏嗰個人」先出。</p>
-        <p>白鯨會令特殊牌全部作廢、唔可以贏回合；所有數字牌都唔再分花色同王牌，由點數最高嗰張贏（相同點數就由先出嗰張贏）。如果呢個回合淨係特殊牌，就好似八爪魚咁作廢，下一回合由出白鯨嗰個人先出。數字牌喺白鯨之下贏回合，可以收埋呢個回合嘅牌，亦可以計 14 嘅獎勵，但人魚、海盜、骷髏王嘅捕獲獎勵就唔計。</p>
-        <p>如果同一回合既有八爪魚又有白鯨，得第二張出嘅獸牌有效，第一張當逃脫。若八爪魚係後出，呢個回合作廢，下一回合由「兩張獸牌都冇出過會贏嗰個人」先出。一局最後一回合如果作廢，就直接完局，無人贏嗰個回合。因為有回合會被食咗，一局贏回合總數可以少過派牌張數；叫 0 仍然係按呢局張數加減 10 分。</p>
+        <p>首張有花色的牌決定本回合須跟的花色。若打出數字牌且手中持有該花，則必須跟出。特殊牌不受此限。黑色骷髏旗為王牌，大於其他三色數字牌。</p>
+        <p>若以逃脫或「母老虎作逃脫」領出，則其後第一張數字牌始定花色。若以人魚、海盜、海賊王、「母老虎作海盜」、八爪魚或白鯨領出，本回合無須跟花。花色既定之後，即使再出白鯨，其後的數字牌仍須跟已定花色。</p>
+
+        <h3 style="color:var(--gold)">勝負</h3>
+        <p>人魚可捕獲海賊王。海賊王大於海盜。海盜大於人魚及所有數字牌。同為海盜或同為人魚時，先出者獲勝。人魚、海盜與海賊王同時出現時，必為人魚獲勝，且只計算人魚捕獲海賊王的獎勵。全部為逃脫時，由先出者獲勝。</p>
+        <p>八爪魚使本回合作廢：無人獲勝，亦不計捕獲獎勵。下一回合由「若未出八爪魚則會獲勝的玩家」先出。</p>
+        <p>白鯨使特殊牌全部作廢；數字牌不論花色與王牌，以點數最高者獲勝（點數相同則先出者勝）。若本回合並無數字牌，則如八爪魚一般作廢，下一回合由打出白鯨者先出。白鯨之下由數字牌獲勝時，仍可計算 14 點獎勵，但不計人魚、海盜、海賊王的捕獲獎勵。</p>
+        <p>同一回合若既有八爪魚又有白鯨，以較後打出的獸牌為準，先出者視作逃脫。一局最後一個回合作廢時，該局即告結束，該回合無人獲勝。因有回合可能作廢，一局實際贏得的回合總數可少於發牌張數；預測為零時，仍按該局張數加減十分。</p>
+
+        <h3 style="color:var(--gold)">海盜能力</h3>
+        <p>若以具名海盜親自贏得該回合，且該回合並非該局最後一個回合，即可立即使用該海盜的能力。僅捕獲對手打出的海盜並不觸發。能力須立即使用，不得留至下一局。母老虎作海盜打出時，並無獨特能力。</p>
+        ${row(fig("pirate-0", "修正預測"), fig("pirate-1", "察看餘牌"), fig("pirate-2", "指名先手"), fig("pirate-3", "額外押注"), fig("pirate-4", "抽二棄二"))}
+        <p><strong>修正預測</strong>（Harry the Giant）：可將自己的預測加一、減一，或保持不變。</p>
+        <p><strong>察看餘牌</strong>（Juanita Jade）：可私下查看本局尚未發出的牌。</p>
+        <p><strong>指名先手</strong>（Rosie D'Laney）：可指定任何一位玩家（包括自己）為下一回合先出者。</p>
+        <p><strong>額外押注</strong>（Rascal of Roatan）：可旁注 0、10 或 20 分。本局預測正確則加上該分數，不正確則扣除。</p>
+        <p><strong>抽二棄二</strong>（Bendt the Bandit）：從本局剩餘未發的牌加抽兩張，再從手牌棄回兩張。</p>
+
         <h3 style="color:var(--gold)">計分</h3>
-        <p>叫 1 回合或以上而且估中：每回合 20 分。估錯：差幾回合就扣 10 分乘相差。叫 0 而且真係一個回合都唔贏：10 分乘呢局張數；一旦贏咗回合，就要扣同樣分數。獎勵分只會喺估中叫牌時先計：普通 14 各 +10，黑色 14 +20（誰出都係贏回合嗰個人收）；海盜捕人魚每條 +20；骷髏王捕海盜每個 +30；人魚捕骷髏王 +40。</p>
-        <h3 style="color:var(--gold)">呢個版本</h3>
-        <p>用 2021 年起 Grand Prix 規則，包括八爪魚同白鯨。呢個版本用 74 張牌嘅家規組牌：官方 72 張基本套再加多一張黑 14 同多一張母老虎。黃寶藏箱、綠鸚鵡、紫海盜地圖各 1–14，黑骷髏旗 1–13 各一張、黑 14 兩張，再加 5 張逃脫、5 張海盜、2 條人魚、2 張母老虎、1 張骷髏王、1 張八爪魚同 1 張白鯨。計分同贏牌規則仍然跟官方。2 至 6 人，莊家輪流，莊家左邊先出第一回合。暫時唔包括贓物牌。</p>
+        <p>預測一回合或以上且正確：每贏得一回合得 20 分。不正確：相差幾個回合，即扣 10 分乘以相差回合數。預測為零且確實未贏任何回合：得 10 分乘以該局張數；一旦贏得任何回合，則扣除同樣分數。</p>
+        <p>獎勵僅於預測正確時計算：普通 14 各 +10，黑色 14 +20（由該回合勝者取得）；海盜捕獲人魚每條 +20；海賊王捕獲海盜每個 +30；人魚捕獲海賊王 +40。</p>
+
+        <h3 style="color:var(--gold)">本版本</h3>
+        <p>採用 2021 年起 Grand Prix 規則，包括八爪魚與白鯨。組牌為官方 72 張基本套，另加一張黑 14 與一張母老虎，共 74 張。本桌固定五人。計分與勝負規則仍依官方。暫不包括贓物牌。</p>
       </div>
     </div>
   `;
@@ -3425,10 +3530,14 @@ async function boot() {
   bindKeyboardInset();
   await loadAccount();
   render();
-  if (state.accountToken && !state.ws) {
+  const resumeToken = state.token;
+  const resumeCode = savedRoomCode();
+  const wantResume = !!(resumeToken && resumeCode);
+  if ((state.accountToken || wantResume) && !state.ws) {
     connect({
       onOpen() {
-        send({ type: "auth", token: state.accountToken });
+        if (state.accountToken) send({ type: "auth", token: state.accountToken });
+        if (wantResume) send({ type: "reconnect", token: resumeToken });
       },
     });
   }

@@ -48,14 +48,19 @@ function finishTrick(g, plays) {
 test("pirate-ability mapping binds each house art to one official 2021 skill", () => {
   assert.equal(PIRATE_ABILITIES[0].id, "harry");
   assert.equal(PIRATE_ABILITIES[0].artName, "Edward Newgate");
+  assert.equal(PIRATE_ABILITIES[0].chineseName, "修正預測");
   assert.equal(PIRATE_ABILITIES[1].id, "juanita");
   assert.equal(PIRATE_ABILITIES[1].artName, "Kaido");
+  assert.equal(PIRATE_ABILITIES[1].chineseName, "察看餘牌");
   assert.equal(PIRATE_ABILITIES[2].id, "rosie");
   assert.equal(PIRATE_ABILITIES[2].artName, "Big Mum");
+  assert.equal(PIRATE_ABILITIES[2].chineseName, "指名先手");
   assert.equal(PIRATE_ABILITIES[3].id, "rascal");
   assert.equal(PIRATE_ABILITIES[3].artName, "Shanks");
+  assert.equal(PIRATE_ABILITIES[3].chineseName, "額外押注");
   assert.equal(PIRATE_ABILITIES[4].id, "bendt");
   assert.equal(PIRATE_ABILITIES[4].artName, "Marshall D. Teach");
+  assert.equal(PIRATE_ABILITIES[4].chineseName, "抽二棄二");
 });
 
 test("only winning with that pirate yourself triggers the ability", () => {
@@ -67,6 +72,9 @@ test("only winning with that pirate yourself triggers the ability", () => {
     winningPirateAbility(playedCard(1, makeSpecial("tigress", 0), true), { lastTrickOfRound: false }),
     null,
   );
+  const harry = makeSpecial("pirate", 0);
+  assert.equal(winningPirateAbility(playedCard(0, harry), { lastTrickOfRound: false })?.id, "harry");
+  assert.equal(winningPirateAbility(playedCard(0, harry), { lastTrickOfRound: true }), null);
 });
 
 test("winning with a pirate triggers Rosie and choosing the next leader", () => {
@@ -126,7 +134,7 @@ test("Tigress played as a pirate does not get a named pirate power", () => {
   assert.equal(g.pendingAbility, null);
 });
 
-test("the first four abilities do not trigger on the last trick of a 局", () => {
+test("no pirate ability triggers on the last trick of a 局", () => {
   const g = playableGame();
   g.tricksPlayed = 5;
   g.round = 1;
@@ -146,7 +154,7 @@ test("the first four abilities do not trigger on the last trick of a 局", () =>
   assert.equal(g.phase, PHASE.ROUND_RESULT);
 });
 
-test("Harry the Giant may change the bid after the last trick", () => {
+test("Harry the Giant does not change the bid after the last trick of a 局", () => {
   const g = playableGame();
   g.round = 1;
   g.tricksPlayed = 5;
@@ -160,18 +168,13 @@ test("Harry the Giant may change the bid after the last trick", () => {
     [1, makeSuit("yellow", 2)],
     [2, makeSuit("green", 3)],
   ]);
-  assert.equal(g.pendingAbility?.id, "harry");
+  assert.equal(g.pendingAbility, null);
   assert.equal(g.players[0].tricksWon, 1);
-  const up = g.usePirateAbility("h0", { delta: 1 });
-  assert.equal(up.ok, true);
-  assert.equal(g.players[0].bid, 2);
   assert.equal(g.advanceTrickResult().ok, true);
   assert.equal(g.phase, PHASE.ROUND_RESULT);
-  // bid 2, taken 1 → miss, not the made-bid 20
   const row = g.scores.at(-1).rows.find((r) => r.playerId === "h0");
-  assert.equal(row.bid, 2);
+  assert.equal(row.bid, 1);
   assert.equal(row.taken, 1);
-  assert.equal(row.bidPoints, -10);
 });
 
 test("Rascal of Roatan awards or deducts the side bet when scoring the 局", () => {
@@ -350,26 +353,17 @@ test("the trick-win box is shown first; the pirate-ability prompt appears only a
   }
 });
 
-test("Harry after the last trick still waits for the win box before the bid prompt, then the 局 can end", () => {
+test("winning the last trick with Harry ends the 局 without an ability prompt", () => {
   const { mgr, room, host } = twoHumanRoom();
   try {
     const g = playPirateWin(mgr, room, { lastTrick: true, copyIndex: 0 });
-    assert.equal(g.pendingAbility?.id, "harry");
+    assert.equal(g.pendingAbility, null);
     room.trickExplanationShown = true;
     const winBox = mgr.viewFor(room, host.id);
     assert.equal(winBox.showTrickExplanation, true);
     assert.equal(winBox.showPirateAbility, false);
-    assert.ok(mgr.usePirateAbility(room, host.id, { delta: 0 }).error);
-
     const dismissed = mgr.continueRound(room, host.id);
-    assert.equal(dismissed.abilityPrompt, true);
-    const ability = mgr.viewFor(room, host.id);
-    assert.equal(ability.showTrickExplanation, false);
-    assert.equal(ability.showPirateAbility, true);
-    assert.equal(ability.pendingAbility?.id, "harry");
-
-    const used = mgr.usePirateAbility(room, host.id, { delta: 0 });
-    assert.equal(used.ok, true);
+    assert.notEqual(dismissed.abilityPrompt, true);
     assert.equal(room.game.phase, PHASE.ROUND_RESULT);
     const after = mgr.viewFor(room, host.id);
     assert.equal(after.showTrickExplanation, false);

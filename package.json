@@ -3,7 +3,7 @@
   "version": "1.0.0",
   "private": true,
   "type": "module",
-  "description": "骷髏王（Skull King）網頁版：用房號喺電話瀏覽器連線玩",
+  "description": "海賊王網頁版：於電話瀏覽器與朋友連線對弈",
   "scripts": {
     "start": "node server/index.js",
     "test": "node --test test/*.test.js"

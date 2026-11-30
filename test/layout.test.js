@@ -62,7 +62,7 @@ test("the felt keeps a locked mid-trick proportion on every in-game screen", () 
   assert.match(render, /circleTableHTML\(v\)/);
   const dockChunk = render.slice(render.indexOf("table-dock"), render.indexOf("pendingTigress"));
   assert.doesNotMatch(dockChunk, /circleTableHTML/);
-  assert.match(html, /app\.js\?v=c32/);
+  assert.match(html, /app\.js\?v=c33/);
   // overlays must stay out of the table flex flow
   assert.match(css, /\.confirm-bar\s*\{[^}]*position:\s*absolute/s);
   const banner = block(css, ".banner");
@@ -199,7 +199,7 @@ test("trick and round results are overlay dialogs and do not shrink the table", 
   const score = js.slice(js.indexOf("function scoreHTML"), js.indexOf("function renderRules"));
   assert.match(score, /class="overlay center"/);
   assert.match(score, /下一局/);
-  assert.match(html, /app\.js\?v=c32/);
+  assert.match(html, /app\.js\?v=c33/);
 });
 
 test("AI plays and post-win pauses are modestly longer", () => {
@@ -281,8 +281,8 @@ test("match format is three rounds dealing 6 through 8 cards", () => {
   assert.match(game, /export const TOTAL_ROUNDS = 3/);
   assert.match(game, /return cardsDealtForRound\(this\.round\)/);
   assert.match(game, /round \+ 5/);
-  assert.match(js, /一共 3 局。第 1 局每人 6 張/);
-  assert.match(js, /第 3 局各 8 張/);
+  assert.match(js, /本遊戲共三局/);
+  assert.match(js, /第三局各發八張/);
   assert.match(js, /第 \$\{v\.round\} 局／\$\{totalRounds\(v\)\}/);
 });
 
@@ -296,7 +296,7 @@ test("player-facing copy says 回合, not 墩, and the bid title is exact", () =
   for (const [name, src] of [["app", js], ["cards", cards], ["game", game], ["rules", rules]]) {
     assert.equal(src.includes("墩"), false, `${name} still contains 墩`);
   }
-  assert.match(js, /一共 3 局/);
+  assert.match(js, /本遊戲共三局/);
 });
 
 test("avatar colors follow a stable seat index, not a hashed name or id", () => {
@@ -327,15 +327,15 @@ test("cardFaceHTML uses compressed house-rule art and does not overlay a second 
 });
 
 test("rules copy describes the 74-card house deck", () => {
-  assert.match(js, /74 張牌嘅家規組牌/);
-  assert.match(js, /2 張母老虎/);
+  assert.match(js, /74 張家規組牌/);
+  assert.match(js, /母老虎兩張/);
   assert.match(js, /黑 14 兩張/);
   assert.doesNotMatch(js, /牌組 72 張：/);
 });
 
-test("cache bust is c32 and the site uses a licensed HK webfont", () => {
-  assert.match(html, /app\.js\?v=c32/);
-  assert.match(html, /styles\.css\?v=c32/);
+test("cache bust is c33 and the site uses a licensed HK webfont", () => {
+  assert.match(html, /app\.js\?v=c33/);
+  assert.match(html, /styles\.css\?v=c33/);
   assert.match(html, /fonts\.googleapis\.com/);
   assert.match(html, /Chiron\+Hei\+HK/);
   assert.match(css, /"Chiron Hei HK"/);
@@ -348,7 +348,7 @@ test("the format is locked to five players with no seat picker", () => {
   assert.doesNotMatch(home, /data-act="set-seats"/);
   assert.doesNotMatch(home, /2–6/);
   const lobby = js.slice(js.indexOf("function renderLobby"), js.indexOf("\nfunction signed"));
-  assert.match(js, /四個電腦對手/);
+  assert.match(js, /本桌固定五人/);
   assert.doesNotMatch(lobby, /data-act="set-seats"/);
   assert.doesNotMatch(lobby, /2–6/);
 });

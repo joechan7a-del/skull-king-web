@@ -23,8 +23,8 @@ WEBP_QUALITY = 80
 # inside the 70px black frame so the complete icon stays visible.
 BORDER = 70
 CENTER_INSET = 200
-SCALE = 1.38
-FRAME_PAD = 6
+SCALE = 1.46
+FRAME_PAD = 4
 FEATHER = 48
 # Tight crop/radius for numbered suits and compact specials (keeps names).
 CROP_NUMBER = 620

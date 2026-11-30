@@ -18,7 +18,7 @@ export const SPECIAL_INFO = {
   pirate: { chineseName: "海盜", count: 5 },
   mermaid: { chineseName: "人魚", count: 2 },
   tigress: { chineseName: "母老虎", count: 2 },
-  skullKing: { chineseName: "骷髏王", count: 1 },
+  skullKing: { chineseName: "海賊王", count: 1 },
   kraken: { chineseName: "八爪魚", count: 1 },
   whiteWhale: { chineseName: "白鯨", count: 1 },
 };
@@ -381,11 +381,11 @@ export function bonusPoints(trick, winnerPlayerIndex) {
 
   if (isMermaid(winPlay) && hasSkullKing) {
     points += 40;
-    details.push("人魚捕獲骷髏王 +40");
+    details.push("人魚捕獲海賊王 +40");
   } else if (isSkullKing(winPlay) && pirateCount > 0) {
     const add = 30 * pirateCount;
     points += add;
-    details.push(`骷髏王捕獲海盜 +${add}`);
+    details.push(`海賊王捕獲海盜 +${add}`);
   } else if (isEffectivePirate(winPlay) && mermaidCount > 0 && !hasSkullKing) {
     const add = 20 * mermaidCount;
     points += add;
@@ -432,36 +432,36 @@ export function explainTrick(trick) {
   const winName = winPlay ? playedDisplayName(winPlay) : "";
 
   if (outcome.effect === "kraken") {
-    return "八爪魚令呢個回合作廢，冇人贏呢個回合。";
+    return "八爪魚使本回合作廢，無人獲勝。";
   }
   if (outcome.effect === "whiteWhale") {
-    if (outcome.destroyed) return "白鯨出咗，但呢個回合冇數字牌，所以作廢。";
+    if (outcome.destroyed) return "白鯨已出，但本回合沒有數字牌，因此作廢。";
     const same = trick.filter(isSuitCard).filter((p) => p.card.rank === winPlay.card.rank);
-    if (same.length > 1) return `白鯨令特殊牌唔計，最高點數相同就由先出嘅${winName}贏。`;
-    return `白鯨令特殊牌唔計，由點數最高嘅${winName}贏。`;
+    if (same.length > 1) return `白鯨使特殊牌不作計算，最高點數相同時由先出的${winName}獲勝。`;
+    return `白鯨使特殊牌不作計算，由點數最高的${winName}獲勝。`;
   }
 
   const mermaids = trick.filter(isMermaid);
   const kings = trick.filter(isSkullKing);
   const pirates = trick.filter(isEffectivePirate);
 
-  if (mermaids.length && kings.length) return `人魚捕獲骷髏王，所以${winName}贏。`;
-  if (kings.length) return `骷髏王最大，所以${winName}贏。`;
-  if (pirates.length && mermaids.length) return `海盜大過人魚，所以${winName}贏。`;
-  if (pirates.length) return `海盜大過花色牌，所以${winName}贏。`;
-  if (mermaids.length) return `人魚大過花色牌，所以${winName}贏。`;
+  if (mermaids.length && kings.length) return `人魚捕獲海賊王，故由${winName}獲勝。`;
+  if (kings.length) return `海賊王最大，故由${winName}獲勝。`;
+  if (pirates.length && mermaids.length) return `海盜大於人魚，故由${winName}獲勝。`;
+  if (pirates.length) return `海盜大於花色牌，故由${winName}獲勝。`;
+  if (mermaids.length) return `人魚大於花色牌，故由${winName}獲勝。`;
 
   if (winPlay && winPlay.card.suit === "black") {
     const suit = ledSuit(trick);
-    if (suit === "black") return `跟骷髏旗當中最大嘅${winName}贏。`;
-    return `骷髏旗係王牌，最大嘅${winName}贏。`;
+    if (suit === "black") return `所跟骷髏旗之中，由最大的${winName}獲勝。`;
+    return `骷髏旗為王牌，由最大的${winName}獲勝。`;
   }
 
   const suit = ledSuit(trick);
   if (suit && winPlay?.card?.suit === suit) {
-    return `跟${SUIT_INFO[suit].shortName}花當中最大嘅${winName}贏。`;
+    return `所跟${SUIT_INFO[suit].shortName}花之中，由最大的${winName}獲勝。`;
   }
-  if (trick.every(isEffectiveEscape)) return `全部都係逃脫，由先出嘅${winName}贏。`;
-  if (winName) return `由${winName}贏。`;
+  if (trick.every(isEffectiveEscape)) return `全部均為逃脫，由先出的${winName}獲勝。`;
+  if (winName) return `由${winName}獲勝。`;
   return "";
 }

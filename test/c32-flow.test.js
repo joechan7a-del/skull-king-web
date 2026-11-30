@@ -18,8 +18,8 @@ test("c32 format is 3 局 dealing 6, 7, then 8 cards", () => {
   assert.equal(TOTAL_ROUNDS, 3);
   assert.deepEqual([1, 2, 3].map(cardsDealtForRound), [6, 7, 8]);
   assert.equal(cardsDealtForRound(3), 8);
-  assert.match(js, /一共 3 局/);
-  assert.match(js, /第 3 局各 8 張/);
+  assert.match(js, /本遊戲共三局/);
+  assert.match(js, /第三局各發八張/);
   assert.match(js, /3 局/);
   assert.doesNotMatch(js, /一共 5 局/);
   assert.doesNotMatch(js, /第 5 局各 10 張/);
@@ -83,7 +83,7 @@ test("home is vertically scrollable, starts with 開始遊戲, and has no room-c
   assert.doesNotMatch(home, /codeBoxesHTML/);
   assert.doesNotMatch(home, /開房/);
   assert.match(js, /type: "quickStart"/);
-  assert.match(html, /\?v=c32/);
+  assert.match(html, /\?v=c33/);
 });
 
 test("friends use green and gray lights and tapping an online friend invites them from home", () => {

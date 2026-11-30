@@ -154,7 +154,7 @@ test("two browsers can open a room, bid together, and play a legal trick", async
   }
   assert.ok(["trickResult", "roundResult"].includes(host.latest.phase));
   assert.ok(
-    /贏咗呢個回合|作廢|食咗呢個回合/.test(host.latest.statusMessage || "")
+    /贏得本回合|作廢|使本回合作廢/.test(host.latest.statusMessage || "")
     || host.latest.phase === "roundResult",
   );
 });

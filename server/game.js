@@ -115,7 +115,7 @@ export class Game {
     this.pendingTigress = null;
     this.tricksPlayed = 0;
     this.phase = PHASE.BIDDING;
-    this.statusMessage = `第 ${this.round} 局，各有 ${n} 張牌。睇完手牌再預測會贏幾多回合。`;
+    this.statusMessage = `第 ${this.round} 局，各有 ${n} 張牌。請先查看手牌，再預測將贏得的回合數目。`;
     this._applyAIBids();
     this.revision++;
   }
@@ -195,7 +195,7 @@ export class Game {
       if (tigressAsPirate !== true && tigressAsPirate !== false) {
         this.pendingTigress = { playerId, cardId };
         this.phase = PHASE.CHOOSING_TIGRESS;
-        this.statusMessage = `${player.name}要宣布母老虎當海盜定逃脫。`;
+        this.statusMessage = `${player.name}須宣布母老虎作海盜或逃脫。`;
         this.revision++;
         return { ok: true, needTigress: true };
       }
@@ -255,10 +255,10 @@ export class Game {
     const leader = this.players[result.nextLeaderIndex];
 
     if (result.destroyed) {
-      const beast = result.effect === "whiteWhale" ? "白鯨令呢個回合作廢" : "八爪魚食咗呢個回合";
+      const beast = result.effect === "whiteWhale" ? "白鯨使本回合作廢" : "八爪魚使本回合作廢";
       this.statusMessage = lastOfRound
-        ? `${beast}，無人贏呢個回合。呢局完。`
-        : `${beast}，無人贏呢個回合。下一回合由${leader.name}先出。`;
+        ? `${beast}，無人獲勝。本局結束。`
+        : `${beast}，無人獲勝。下一回合由${leader.name}先出。`;
     } else {
       const bonus = bonusPoints(this.trick, result.winnerPlayerIndex);
       const winner = this.players[result.winnerPlayerIndex];
@@ -267,8 +267,8 @@ export class Game {
       winner.bonusDetails.push(...bonus.details);
       this.lastTrickDetails = bonus.details;
       const extra = bonus.details.length ? "（" + bonus.details.join("，") + "）" : "";
-      const whale = result.effect === "whiteWhale" ? "白鯨令最高數字贏，" : "";
-      this.statusMessage = `${whale}${winner.name}贏咗呢個回合。` + extra;
+      const whale = result.effect === "whiteWhale" ? "白鯨令最高數字獲勝，" : "";
+      this.statusMessage = `${whale}${winner.name}贏得本回合。` + extra;
     }
     this.roundTrickLog = this.roundTrickLog || [];
     this.roundTrickLog.push({
@@ -299,7 +299,7 @@ export class Game {
         };
         if (info.id === "bendt") this._bendtDraw();
         const actor = this.players[result.winnerPlayerIndex];
-        this.statusMessage = `${this.statusMessage} ${actor.name}用${info.chineseName}贏回合，要即時使用能力。`;
+        this.statusMessage = `${this.statusMessage} ${actor.name}以「${info.chineseName}」贏得本回合，須立即使用該能力。`;
       }
     }
     this.phase = PHASE.TRICK_RESULT;
@@ -331,7 +331,7 @@ export class Game {
     } else {
       this.currentPlayerIndex = leader;
       this.phase = PHASE.PLAYING;
-      this.statusMessage = `${this.players[leader].name}出下一回合。`;
+      this.statusMessage = `下一回合由${this.players[leader].name}先出。`;
       this.revision++;
     }
     return { ok: true };
@@ -373,7 +373,7 @@ export class Game {
       const top = Math.max(...this.players.map((p) => p.score));
       const tied = this.players.filter((p) => p.score === top);
       if (tied.length > 1) {
-        this.statusMessage = `打和，最高分係 ${top} 分（${tied.map((p) => p.name).join("、")}）。`;
+        this.statusMessage = `本場平手，最高分為 ${top} 分（${tied.map((p) => p.name).join("、")}）。`;
       } else {
         this.statusMessage = `${tied[0].name}勝出，共 ${top} 分。`;
       }
@@ -481,7 +481,7 @@ export class Game {
       playerId: actor?.id,
       playerName: actor?.name,
       isMine: mine,
-      lastTrickOfRound: this.players.every((p) => p.hand.length === 0) && info.id === "harry",
+      lastTrickOfRound: this.players.every((p) => p.hand.length === 0),
       drawnCount: this.pendingAbility.drawnCount ?? 0,
     };
     if (mine && info.id === "juanita") {
@@ -496,7 +496,7 @@ export class Game {
 
   usePirateAbility(playerId, choice = {}) {
     if (this.phase !== PHASE.TRICK_RESULT || !this.pendingAbility) {
-      return { error: "而家唔使使用海盜能力。" };
+      return { error: "現時無須使用海盜能力。" };
     }
     const actor = this.players[this.pendingAbility.playerIndex];
     if (!actor || actor.id !== playerId) return { error: "而家唔係你使用海盜能力。" };
@@ -510,7 +510,7 @@ export class Game {
       }
       this.lastNextLeaderIndex = leaderIndex;
       const lead = this.players[leaderIndex];
-      this.statusMessage = `${actor.name}用${info.chineseName}，下一回合由${lead.name}先出。`;
+      this.statusMessage = `${actor.name}使用「${info.chineseName}」，下一回合由${lead.name}先出。`;
     } else if (info.id === "bendt") {
       const ids = Array.isArray(choice.discardIds) ? [...new Set(choice.discardIds.map(String))] : [];
       if (ids.length !== 2) return { error: "請從手牌揀 2 張棄掉。" };
@@ -518,27 +518,27 @@ export class Game {
       if (picked.some((c) => !c)) return { error: "要棄嘅牌唔喺你手上。" };
       actor.hand = sortHand(actor.hand.filter((c) => !ids.includes(c.id)));
       this.discards.push(...picked);
-      this.statusMessage = `${actor.name}用${info.chineseName}，加牌後棄咗 2 張。`;
+      this.statusMessage = `${actor.name}使用「${info.chineseName}」，加抽後已棄回兩張。`;
     } else if (info.id === "rascal") {
       const bet = Number(choice.bet);
       if (![0, 10, 20].includes(bet)) return { error: "旁注只可以係 0、10 或 20 分。" };
       actor.rascalBet = bet;
       this.statusMessage = bet
-        ? `${actor.name}用${info.chineseName}，旁注 ${bet} 分。`
-        : `${actor.name}用${info.chineseName}，唔旁注。`;
+        ? `${actor.name}使用「${info.chineseName}」，旁注 ${bet} 分。`
+        : `${actor.name}使用「${info.chineseName}」，選擇不旁注。`;
     } else if (info.id === "juanita") {
-      this.statusMessage = `${actor.name}用${info.chineseName}，已私下睇過未發嘅牌。`;
+      this.statusMessage = `${actor.name}使用「${info.chineseName}」，已私下查看尚未發出的牌。`;
     } else if (info.id === "harry") {
       const delta = Number(choice.delta);
-      if (![ -1, 0, 1 ].includes(delta)) return { error: "請揀將叫牌 +1、−1，或者保持不變。" };
+      if (![ -1, 0, 1 ].includes(delta)) return { error: "請選擇將預測加一、減一，或保持不變。" };
       const next = (actor.bid ?? 0) + delta;
       if (next < 0 || next > this.cardsDealt) {
-        return { error: "叫牌唔可以細過 0，亦唔可以大過呢局張數。" };
+        return { error: "預測不可小於 0，亦不可大於本局張數。" };
       }
       actor.bid = next;
       this.statusMessage = delta === 0
-        ? `${actor.name}用${info.chineseName}，叫牌保持 ${actor.bid}。`
-        : `${actor.name}用${info.chineseName}，叫牌改為 ${actor.bid}。`;
+        ? `${actor.name}使用「${info.chineseName}」，預測維持為 ${actor.bid}。`
+        : `${actor.name}使用「${info.chineseName}」，預測改為 ${actor.bid}。`;
     } else {
       return { error: "未知海盜能力。" };
     }

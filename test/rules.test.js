@@ -146,7 +146,7 @@ test("mermaid captures SK +40, yellow 14 +10, no SK-pirate bonus", () => {
   assert.equal(winnerIndex(t), 3);
   const { points, details } = bonusPoints(t, 3);
   assert.equal(points, 10 + 40);
-  assert.ok(!details.some((d) => d.includes("骷髏王捕獲海盜")));
+  assert.ok(!details.some((d) => d.includes("海賊王捕獲海盜")));
 });
 
 test("SK captures two pirates (one is tigress) +60", () => {
@@ -422,24 +422,24 @@ test("currentTrickLead: pirate currently beats mermaid mid-trick", () => {
 test("explainTrick: mermaid captures Skull King", () => {
   const trick = [P(0, special(SK)), P(1, special(MER, 0))];
   assert.equal(resolveTrick(trick).winnerPlayerIndex, 1);
-  assert.match(explainTrick(trick), /人魚捕獲骷髏王/);
+  assert.match(explainTrick(trick), /人魚捕獲海賊王/);
 });
 
 test("explainTrick: Skull King beats pirates", () => {
   const trick = [P(0, special(PIR, 0)), P(1, special(SK))];
-  assert.match(explainTrick(trick), /骷髏王最大/);
+  assert.match(explainTrick(trick), /海賊王最大/);
 });
 
 test("explainTrick: pirate beats mermaid and numbers; black trumps; follow suit; escapes; beasts", () => {
-  assert.match(explainTrick([P(0, special(MER, 0)), P(1, special(PIR, 0))]), /海盜大過人魚/);
-  assert.match(explainTrick([P(0, suit(Y, 14)), P(1, special(PIR, 0))]), /海盜大過花色牌/);
-  assert.match(explainTrick([P(0, special(MER, 0)), P(1, suit(B, 14))]), /人魚大過花色牌/);
-  assert.match(explainTrick([P(0, suit(Y, 14)), P(1, suit(B, 2))]), /骷髏旗係王牌/);
-  assert.match(explainTrick([P(0, suit(B, 3)), P(1, suit(B, 12))]), /跟骷髏旗當中最大/);
-  assert.match(explainTrick([P(0, suit(Y, 5)), P(1, suit(Y, 12)), P(2, suit(G, 14))]), /跟黃花當中最大/);
-  assert.match(explainTrick([P(0, special(ESC, 0)), P(1, special(ESC, 1))]), /全部都係逃脫/);
-  assert.match(explainTrick([P(0, suit(Y, 14)), P(1, special(KRA))]), /八爪魚令呢個回合作廢/);
+  assert.match(explainTrick([P(0, special(MER, 0)), P(1, special(PIR, 0))]), /海盜大於人魚/);
+  assert.match(explainTrick([P(0, suit(Y, 14)), P(1, special(PIR, 0))]), /海盜大於花色牌/);
+  assert.match(explainTrick([P(0, special(MER, 0)), P(1, suit(B, 14))]), /人魚大於花色牌/);
+  assert.match(explainTrick([P(0, suit(Y, 14)), P(1, suit(B, 2))]), /骷髏旗為王牌/);
+  assert.match(explainTrick([P(0, suit(B, 3)), P(1, suit(B, 12))]), /所跟骷髏旗之中/);
+  assert.match(explainTrick([P(0, suit(Y, 5)), P(1, suit(Y, 12)), P(2, suit(G, 14))]), /所跟黃花之中/);
+  assert.match(explainTrick([P(0, special(ESC, 0)), P(1, special(ESC, 1))]), /全部均為逃脫/);
+  assert.match(explainTrick([P(0, suit(Y, 14)), P(1, special(KRA))]), /八爪魚使本回合作廢/);
   assert.match(explainTrick([P(0, special(PIR, 0)), P(1, special(WH))]), /白鯨[\s\S]*作廢/);
-  assert.match(explainTrick([P(0, special(PIR, 0)), P(1, suit(Y, 7)), P(2, special(WH))]), /白鯨令特殊牌唔計/);
+  assert.match(explainTrick([P(0, special(PIR, 0)), P(1, suit(Y, 7)), P(2, special(WH))]), /白鯨使特殊牌不作計算/);
   assert.match(explainTrick([P(0, special(TIG), true), P(1, suit(Y, 14))]), /海盜/);
 });

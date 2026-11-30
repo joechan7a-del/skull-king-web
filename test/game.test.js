@@ -362,7 +362,7 @@ test("destroyed last trick of a round ends the round with no winner for that tri
   g.playCard("h0", "kraken");
   assert.equal(g.lastTrickDestroyed, true);
   assert.equal(g.lastWinnerIndex, null);
-  assert.ok(g.statusMessage.includes("呢局完"));
+  assert.ok(g.statusMessage.includes("本局結束"));
   g.advanceTrickResult();
   assert.equal(g.phase, PHASE.ROUND_RESULT);
   const rows = g.scores[0].rows;
@@ -694,10 +694,10 @@ test("completed tricks keep an explanation and a round log", () => {
   g.playCard("h0", "yellow-3");
   assert.equal(g.phase, PHASE.TRICK_RESULT);
   const v = g.viewFor("h0");
-  assert.match(v.lastTrickExplanation || "", /跟黃花當中最大/);
+  assert.match(v.lastTrickExplanation || "", /所跟黃花之中/);
   assert.equal(v.roundTrickLog.length, 1);
   assert.equal(v.roundTrickLog[0].winnerIndex, 1);
-  assert.match(v.roundTrickLog[0].explanation, /跟黃花當中最大/);
+  assert.match(v.roundTrickLog[0].explanation, /所跟黃花之中/);
   assert.equal(v.roundTrickLog[0].cards.length, 2);
 });
 

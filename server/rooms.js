@@ -40,10 +40,13 @@ export function trickReviewDelayMs(game) {
 
 export { TRICK_PAUSE_MS, AI_PAUSE_MS };
 
+export const DISCONNECT_GRACE_MS = 60 * 1000;
+
 export class RoomManager {
-  constructor({ rng, accounts } = {}) {
+  constructor({ rng, accounts, graceMs } = {}) {
     this.rng = typeof rng === "function" ? rng : Math.random;
     this.accounts = accounts || null;
+    this.disconnectGraceMs = graceMs == null ? DISCONNECT_GRACE_MS : Number(graceMs);
     this.rooms = new Map();
     this.tokenToRoom = new Map();
     this._janitor = setInterval(() => this.cleanup(), 60 * 1000);
@@ -107,6 +110,8 @@ export class RoomManager {
     }
     const player = room.humans.find((h) => h.token === token);
     if (!player) return { error: "找不到之前嘅座位，試下重新加入。" };
+    this._clearDisconnectGrace(room, player.id);
+    player.connected = true;
     this.touch(room);
     return { room, player, reconnected: true };
   }
@@ -116,7 +121,14 @@ export class RoomManager {
     if (!human) return;
     human.connected = false;
     human.ws = null;
-    if (room.game) {
+    if (room.game && !dropSeat) {
+      this._armDisconnectGrace(room, playerId);
+      this.touch(room);
+      this.schedule(room);
+      return;
+    }
+    this._clearDisconnectGrace(room, playerId);
+    if (room.game && dropSeat) {
       this.replaceHumanWithAI(room, playerId);
       this.touch(room);
       if (!room.humans.length || room.humans.every((h) => !h.connected)) {
@@ -138,9 +150,10 @@ export class RoomManager {
     }
   }
 
-  /** A human who leaves mid-match is replaced by AI so the game continues. */
+  /** After the disconnect grace ends, a mid-match human seat is taken over by AI. */
   replaceHumanWithAI(room, playerId) {
     if (!room.game) return { ok: false };
+    this._clearDisconnectGrace(room, playerId);
     const gp = room.game.players.find((p) => p.id === playerId);
     if (gp && !gp.isAI) gp.isAI = true;
     const human = room.humans.find((h) => h.id === playerId);
@@ -182,6 +195,9 @@ export class RoomManager {
     player.ws = ws;
     player.connected = true;
     player.emptySince = null;
+    const code = this.tokenToRoom.get(player.token);
+    const room = code ? this.rooms.get(code) : null;
+    if (room) this._clearDisconnectGrace(room, player.id);
   }
 
   setSeats(room, playerId, count) {
@@ -622,6 +638,7 @@ export class RoomManager {
         now - room.emptySince > EMPTY_TTL_MS;
       if (idle || empty) {
         this._clearTimer(room);
+        this._clearAllDisconnectGrace(room);
         for (const h of room.humans) this.tokenToRoom.delete(h.token);
         this.rooms.delete(code);
       }
@@ -665,6 +682,39 @@ export class RoomManager {
       clearTimeout(room.timer);
       room.timer = null;
     }
+  }
+
+  _armDisconnectGrace(room, playerId) {
+    this._clearDisconnectGrace(room, playerId);
+    if (!room.graceTimers) room.graceTimers = new Map();
+    const wait = Number.isFinite(this.disconnectGraceMs) ? Math.max(0, this.disconnectGraceMs) : DISCONNECT_GRACE_MS;
+    const t = setTimeout(() => {
+      room.graceTimers?.delete(playerId);
+      const human = room.humans.find((h) => h.id === playerId);
+      if (!human || human.connected) return;
+      if (!room.game) return;
+      this.replaceHumanWithAI(room, playerId);
+      this.touch(room);
+      if (!room.humans.length || room.humans.every((h) => !h.connected)) {
+        room.emptySince = Date.now();
+      }
+      this.broadcast(room);
+      this.schedule(room);
+    }, wait);
+    if (t.unref) t.unref();
+    room.graceTimers.set(playerId, t);
+  }
+
+  _clearDisconnectGrace(room, playerId) {
+    const t = room.graceTimers?.get(playerId);
+    if (t) clearTimeout(t);
+    room.graceTimers?.delete(playerId);
+  }
+
+  _clearAllDisconnectGrace(room) {
+    if (!room.graceTimers) return;
+    for (const t of room.graceTimers.values()) clearTimeout(t);
+    room.graceTimers.clear();
   }
 }
 

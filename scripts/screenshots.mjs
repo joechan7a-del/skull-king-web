@@ -31,7 +31,7 @@ await new Promise((r) => setTimeout(r, 1500));
 const html = await page.evaluate(() => document.documentElement.outerHTML.slice(0, 3000));
 console.log("LOGS:\n" + logs.join("\n"));
 console.log("HTML:\n" + html);
-if (!html.includes("骷髏王") && !html.includes("sk-card") && !documentMaybe(html)) {
+if (!html.includes("海賊王") && !html.includes("sk-card") && !documentMaybe(html)) {
   console.error("page did not render app");
 }
 

@@ -1,7 +1,7 @@
 {
-  "name": "骷髏王",
-  "short_name": "骷髏王",
-  "description": "骷髏王（Skull King）網頁版：用房號喺電話瀏覽器同朋友連線玩。",
+  "name": "海賊王",
+  "short_name": "海賊王",
+  "description": "海賊王網頁版：於電話瀏覽器與朋友連線對弈。",
   "start_url": "/",
   "display": "standalone",
   "background_color": "#0f2442",
