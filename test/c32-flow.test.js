@@ -83,7 +83,7 @@ test("home is vertically scrollable, starts with 開始遊戲, and has no room-c
   assert.doesNotMatch(home, /codeBoxesHTML/);
   assert.doesNotMatch(home, /開房/);
   assert.match(js, /type: "quickStart"/);
-  assert.match(html, /\?v=c33/);
+  assert.match(html, /\?v=c34/);
 });
 
 test("friends use green and gray lights and tapping an online friend invites them from home", () => {
@@ -91,7 +91,7 @@ test("friends use green and gray lights and tapping an online friend invites the
   assert.match(css, /\.friend-light\.on/);
   assert.match(css, /\.friend-light\.off/);
   assert.match(css, /#3dcf6a/);
-  assert.match(js, /可以撳上線（綠燈）嘅一位好友，邀請佢入嚟一齊玩/);
+  assert.match(js, /可邀請一位上線（綠燈）好友一同對弈/);
   assert.match(js, /function submitInviteFriend/);
   assert.doesNotMatch(js, /請先開房，喺大廳先可以邀請好友/);
 });

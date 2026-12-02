@@ -38,6 +38,9 @@ export function trickReviewDelayMs(game) {
   return (playHasFlourish(last) ? FLOURISH_HOLD_MS : 0) + TRICK_REVIEW_MS;
 }
 
+/** Extra thinking time before an AI pirate ability is shown or resolved. */
+export const AI_ABILITY_THINK_MS = 1000;
+
 export { TRICK_PAUSE_MS, AI_PAUSE_MS };
 
 export const DISCONNECT_GRACE_MS = 60 * 1000;
@@ -84,7 +87,7 @@ export class RoomManager {
 
   joinRoom({ code, name, token, accountId }) {
     const room = this.rooms.get(this._norm(code));
-    if (!room) return { error: "房號唔啱，或者房間已經散咗。" };
+    if (!room) return { error: "房號不正確，或房間已經解散。" };
     if (accountId) {
       const existing = room.humans.find((h) => h.accountId === accountId);
       if (existing) return { room, player: existing, reconnected: true };
@@ -93,7 +96,7 @@ export class RoomManager {
       const existing = room.humans.find((h) => h.token === token);
       if (existing) return { room, player: existing, reconnected: true };
     }
-    if (room.game) return { error: "呢場已經開咗局，得返原班人可以重新入去。" };
+    if (room.game) return { error: "本場已經開始，僅原班玩家可以重新加入。" };
     if (room.humans.length >= room.seats) return { error: "房間已滿。" };
     const player = this._addHuman(room, name, false, accountId);
     this.touch(room);
@@ -102,14 +105,14 @@ export class RoomManager {
 
   reconnect(token) {
     const code = this.tokenToRoom.get(token);
-    if (!code) return { error: "找不到之前嘅座位，試下重新加入。" };
+    if (!code) return { error: "找不到先前的座位，請重新加入。" };
     const room = this.rooms.get(code);
     if (!room) {
       this.tokenToRoom.delete(token);
-      return { error: "房間已經散咗。" };
+      return { error: "房間已經解散。" };
     }
     const player = room.humans.find((h) => h.token === token);
-    if (!player) return { error: "找不到之前嘅座位，試下重新加入。" };
+    if (!player) return { error: "找不到先前的座位，請重新加入。" };
     this._clearDisconnectGrace(room, player.id);
     player.connected = true;
     this.touch(room);
@@ -201,20 +204,20 @@ export class RoomManager {
   }
 
   setSeats(room, playerId, count) {
-    if (room.game) return { error: "開咗局就不能改人數。" };
-    if (room.hostId !== playerId) return { error: "得房主可以改人數。" };
+    if (room.game) return { error: "對局開始後不可更改人數。" };
+    if (room.hostId !== playerId) return { error: "只可由房主更改人數。" };
     const n = Number(count);
     if (n === 5) {
       room.seats = 5;
       this.touch(room);
       return { ok: true };
     }
-    return { error: "呢個玩法只開五人桌。" };
+    return { error: "本玩法只開五人桌。" };
   }
 
   setAiFill(room, playerId, enabled) {
-    if (room.game) return { error: "開咗局就不能改。" };
-    if (room.hostId !== playerId) return { error: "得房主可以改呢個設定。" };
+    if (room.game) return { error: "對局開始後不可更改。" };
+    if (room.hostId !== playerId) return { error: "只可由房主更改此設定。" };
     room.aiFill = !!enabled;
     this.touch(room);
     return { ok: true };
@@ -222,13 +225,13 @@ export class RoomManager {
 
   setName(room, playerId, name) {
     const human = room.humans.find((h) => h.id === playerId);
-    if (!human) return { error: "找不到呢位玩家。" };
+    if (!human) return { error: "找不到此玩家。" };
     if (room.game && room.game.phase !== PHASE.BIDDING && room.game.round > 1) {
       // allow rename anytime in lobby; mid-game also ok for typo fixes
     }
     const cleaned = cleanName(name, human.name);
     if (room.humans.some((h) => h.id !== playerId && h.name === cleaned)) {
-      return { error: "呢個名已經有人用咗。" };
+      return { error: "此名稱已被使用。" };
     }
     human.name = cleaned;
     if (room.game) {
@@ -242,21 +245,21 @@ export class RoomManager {
   setReady(room, playerId, ready) {
     if (room.game) return { error: "遊戲已經開始。" };
     const human = room.humans.find((h) => h.id === playerId);
-    if (!human) return { error: "找不到呢位玩家。" };
+    if (!human) return { error: "找不到此玩家。" };
     human.ready = !!ready;
     this.touch(room);
     return { ok: true };
   }
 
   startGame(room, playerId, { skipReady = false } = {}) {
-    if (room.hostId !== playerId) return { error: "得房主可以開始遊戲。" };
+    if (room.hostId !== playerId) return { error: "只可由房主開始遊戲。" };
     if (room.game && room.game.phase !== PHASE.GAME_OVER) {
       return { error: "遊戲已經開始。" };
     }
     const others = room.humans.filter((h) => h.id !== playerId);
     if (!skipReady && others.some((h) => !h.ready)) {
       const waiting = others.filter((h) => !h.ready).map((h) => h.name);
-      return { error: `仲等緊 ${waiting.join("、")} 準備好。` };
+      return { error: `尚待 ${waiting.join("、")} 準備完成。` };
     }
     const humans = room.humans;
     let seats = [];
@@ -270,7 +273,7 @@ export class RoomManager {
         isAI: true,
       });
     }
-    if (seats.length < 1) return { error: "要有人先開得。" };
+    if (seats.length < 1) return { error: "至少須有一名玩家，方可開始。" };
     if (seats.length > room.seats) return { error: "房間已滿。" };
     room.game = new Game(seats, { rng: this.rng });
     room.game.start();
@@ -281,9 +284,9 @@ export class RoomManager {
   }
 
   backToLobby(room, playerId) {
-    if (room.hostId !== playerId) return { error: "得房主可以返回大廳。" };
-    if (!room.game) return { error: "已經喺大廳。" };
-    if (room.game.phase !== "gameOver") return { error: "打完先可以返回大廳。" };
+    if (room.hostId !== playerId) return { error: "只可由房主返回大廳。" };
+    if (!room.game) return { error: "已在大廳。" };
+    if (room.game.phase !== "gameOver") return { error: "須完場後方可返回大廳。" };
     this._clearTimer(room);
     room.game = null;
     room.continuing = new Set();
@@ -296,9 +299,9 @@ export class RoomManager {
 
   playAgain(room, playerId) {
     if (!room.game || room.game.phase !== PHASE.GAME_OVER) {
-      return { error: "要打完先可以再嚟一場。" };
+      return { error: "須完場後方可再來一場。" };
     }
-    if (room.hostId !== playerId) return { error: "得房主可以再開一場。" };
+    if (room.hostId !== playerId) return { error: "只可由房主再開一場。" };
     // Same seats and colors; draw a fresh AI name set for the new match.
     const reserved = room.game.players.filter((p) => !p.isAI).map((p) => p.name);
     const ais = room.game.players.filter((p) => p.isAI);
@@ -355,7 +358,7 @@ export class RoomManager {
   usePirateAbility(room, playerId, choice = {}) {
     if (!room.game) return { error: "遊戲尚未開始。" };
     if (room.game.pendingAbility && !room.abilityPromptShown) {
-      return { error: "請先睇完呢個回合結果。" };
+      return { error: "請先閱畢本回合結果。" };
     }
     const result = room.game.usePirateAbility(playerId, choice);
     if (result.error) return result;
@@ -379,6 +382,12 @@ export class RoomManager {
       if (!room.trickExplanationShown) return { ok: true, waiting: true };
       this._clearTimer(room);
       if (room.game.pendingAbility) {
+        const actor = room.game.players[room.game.pendingAbility.playerIndex];
+        if (actor?.isAI) {
+          this._armAiAbilityThink(room);
+          this.touch(room);
+          return { ok: true, abilityThinking: true };
+        }
         room.trickExplanationShown = false;
         room.abilityPromptShown = true;
         this.touch(room);
@@ -391,7 +400,7 @@ export class RoomManager {
       this.schedule(room);
       return result;
     }
-    if (room.game.phase !== PHASE.ROUND_RESULT) return { error: "而家唔使繼續。" };
+    if (room.game.phase !== PHASE.ROUND_RESULT) return { error: "現時無須繼續。" };
     if (!room.continuing) room.continuing = new Set();
     room.continuing.add(playerId);
     this.touch(room);
@@ -426,6 +435,7 @@ export class RoomManager {
     if (room.game?.phase !== PHASE.TRICK_RESULT) {
       room.trickExplanationShown = false;
       room.abilityPromptShown = false;
+      room.abilityThinking = false;
     }
   }
 
@@ -449,6 +459,11 @@ export class RoomManager {
         room.timer = setTimeout(() => {
           if (!room.game || room.game.phase !== PHASE.TRICK_RESULT) return;
           if (room.game.pendingAbility) {
+            const actor = room.game.players[room.game.pendingAbility.playerIndex];
+            if (actor?.isAI) {
+              this._armAiAbilityThink(room);
+              return;
+            }
             room.trickExplanationShown = false;
             room.abilityPromptShown = true;
             this.broadcast(room);
@@ -537,6 +552,10 @@ export class RoomManager {
       ...this._continueView(room),
       showTrickExplanation: !!(room.game.phase === PHASE.TRICK_RESULT && room.trickExplanationShown && !room.abilityPromptShown),
       showPirateAbility: !!(room.game.phase === PHASE.TRICK_RESULT && room.abilityPromptShown && room.game.pendingAbility),
+      abilityThinking: !!(room.game.phase === PHASE.TRICK_RESULT && room.abilityThinking && room.game.pendingAbility),
+      abilityThinkingPlayerId: (room.abilityThinking && room.game?.pendingAbility)
+        ? room.game.players[room.game.pendingAbility.playerIndex]?.id
+        : null,
       coinAward: award,
     };
   }
@@ -559,7 +578,7 @@ export class RoomManager {
     const n = room.humans.length;
     const bits = [`${n} 個人已加入`];
     if (aiCount > 0) bits.push(`開始後會加 ${aiCount} 個電腦補滿五人，名字每場隨機`);
-    else bits.push("五個人齊，開始後唔使電腦補位");
+    else bits.push("五人已齊，開始後無須以電腦補位");
     return bits.join("。") + "。";
   }
 
@@ -675,6 +694,21 @@ export class RoomManager {
 
   _norm(code) {
     return String(code || "").trim().toUpperCase();
+  }
+
+  _armAiAbilityThink(room) {
+    this._clearTimer(room);
+    room.trickExplanationShown = false;
+    room.abilityPromptShown = false;
+    room.abilityThinking = true;
+    this.broadcast(room);
+    room.timer = setTimeout(() => {
+      room.abilityThinking = false;
+      if (!room.game || room.game.phase !== PHASE.TRICK_RESULT || !room.game.pendingAbility) return;
+      room.abilityPromptShown = true;
+      this.broadcast(room);
+      this.schedule(room);
+    }, AI_ABILITY_THINK_MS);
   }
 
   _clearTimer(room) {

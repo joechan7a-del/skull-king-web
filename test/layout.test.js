@@ -62,7 +62,7 @@ test("the felt keeps a locked mid-trick proportion on every in-game screen", () 
   assert.match(render, /circleTableHTML\(v\)/);
   const dockChunk = render.slice(render.indexOf("table-dock"), render.indexOf("pendingTigress"));
   assert.doesNotMatch(dockChunk, /circleTableHTML/);
-  assert.match(html, /app\.js\?v=c33/);
+  assert.match(html, /app\.js\?v=c34/);
   // overlays must stay out of the table flex flow
   assert.match(css, /\.confirm-bar\s*\{[^}]*position:\s*absolute/s);
   const banner = block(css, ".banner");
@@ -88,7 +88,7 @@ test("waiting for a friend is a simple screen without room-code entry", () => {
   const idx = js.indexOf("function renderLobby");
   const end = js.indexOf("\nfunction signed", idx);
   const chunk = js.slice(idx, end > idx ? end : idx + 16000);
-  assert.match(chunk, /等緊好友/);
+  assert.match(chunk, /正在等候好友/);
   assert.match(chunk, /已邀請/);
   assert.doesNotMatch(chunk, /code-hero/);
   assert.doesNotMatch(chunk, /出示房號/);
@@ -133,10 +133,10 @@ test("the bulky follow-suit banner is gone; a corner hint and led-suit tint rema
   assert.match(js, /輪到你出牌/);
   assert.match(js, /function ledSuitActive/);
   assert.match(js, /function followSuitHintHTML/);
-  assert.match(js, /呢個回合要跟黑色（骷髏旗）/);
-  assert.match(js, /呢個回合要跟黃色/);
-  assert.match(js, /呢個回合要跟綠色（鸚鵡）/);
-  assert.match(js, /呢個回合要跟紫色/);
+  assert.match(js, /本回合須跟黑色（骷髏旗）/);
+  assert.match(js, /本回合須跟黃色/);
+  assert.match(js, /本回合須跟綠色（鸚鵡）/);
+  assert.match(js, /本回合須跟紫色/);
   assert.match(js, /follow-suit-hint/);
   assert.match(js, /followSuitHintHTML\(v\)/);
   assert.match(js, /led-\$\{ledClass\}/);
@@ -199,7 +199,7 @@ test("trick and round results are overlay dialogs and do not shrink the table", 
   const score = js.slice(js.indexOf("function scoreHTML"), js.indexOf("function renderRules"));
   assert.match(score, /class="overlay center"/);
   assert.match(score, /下一局/);
-  assert.match(html, /app\.js\?v=c33/);
+  assert.match(html, /app\.js\?v=c34/);
 });
 
 test("AI plays and post-win pauses are modestly longer", () => {
@@ -333,9 +333,9 @@ test("rules copy describes the 74-card house deck", () => {
   assert.doesNotMatch(js, /牌組 72 張：/);
 });
 
-test("cache bust is c33 and the site uses a licensed HK webfont", () => {
-  assert.match(html, /app\.js\?v=c33/);
-  assert.match(html, /styles\.css\?v=c33/);
+test("cache bust is c34 and the site uses a licensed HK webfont", () => {
+  assert.match(html, /app\.js\?v=c34/);
+  assert.match(html, /styles\.css\?v=c34/);
   assert.match(html, /fonts\.googleapis\.com/);
   assert.match(html, /Chiron\+Hei\+HK/);
   assert.match(css, /"Chiron Hei HK"/);
@@ -362,8 +362,8 @@ test("夠分 seats get a green made frame, not when busted, and 0/0 counts", () 
   assert.doesNotMatch(js, /made && busted/);
 });
 
-test("the current winning card is highlighted and 而家最大 stays", () => {
-  assert.match(js, /而家最大：/);
+test("the current winning card is highlighted and 目前最大 stays", () => {
+  assert.match(js, /目前最大：/);
   assert.match(js, /function midTrickCueHTML/);
   assert.match(js, /leading-now/);
   assert.match(css, /\.seat-card\.leading-now/);
@@ -372,7 +372,7 @@ test("the current winning card is highlighted and 而家最大 stays", () => {
   assert.match(lead, /box-shadow/);
 });
 
-test("removed mid-trick chrome is gone from the playing surface, except 而家最大", () => {
+test("removed mid-trick chrome is gone from the playing surface, except 目前最大", () => {
   const table = js.slice(js.indexOf("function renderTable"), js.indexOf("function handOverlap"));
   assert.doesNotMatch(table, /prevTrickButtonHTML/);
   assert.doesNotMatch(table, /playWaitHTML/);
@@ -382,13 +382,13 @@ test("removed mid-trick chrome is gone from the playing surface, except 而家�
   assert.doesNotMatch(table, /收起手牌/);
   assert.doesNotMatch(table, /已經夠回合/);
   assert.doesNotMatch(table, /仲等：/);
-  assert.match(js, /而家最大：/);
+  assert.match(js, /目前最大：/);
   assert.match(table, /tableCuesRowHTML/);
 });
 
 test("match-start opening draw overlay exists and does not shrink the table", () => {
   assert.match(js, /function openingDrawHTML/);
-  assert.match(js, /抽邊個出先/);
+  assert.match(js, /決定先出者/);
   assert.match(js, /prefers-reduced-motion/);
   assert.match(css, /\.opening-draw-overlay/);
   const ov = block(css, ".opening-draw-overlay");
@@ -421,9 +421,9 @@ test("知道喇 is gone from the playing UI", () => {
   assert.doesNotMatch(inspectFn, /知道喇/);
 });
 
-test("assets preload behind a Loading screen with a progress bar", () => {
+test("assets preload behind a 載入中 screen with a progress bar", () => {
   assert.match(html, /id="asset-loader"/);
-  assert.match(html, />Loading</);
+  assert.match(html, />載入中</);
   assert.match(html, /icon-192\.png/);
   assert.match(html, /asset-loader-bar/);
   assert.match(js, /function startAssetPreload/);
@@ -479,18 +479,20 @@ test("the five-player table stays centered and side seat info stays on screen", 
   assert.match(fn, /n === 5\) return \{ rx: 34, ry: 36 \}/);
   const left = block(css, ".seat.place-left .seat-meta");
   const right = block(css, ".seat.place-right .seat-meta");
-  assert.match(left, /right:\s*36px/);
-  assert.match(right, /left:\s*36px/);
+  assert.match(left, /top:\s*48px/);
+  assert.match(left, /translateX\(-50%\)/);
+  assert.match(right, /top:\s*48px/);
+  assert.match(right, /translateX\(-50%\)/);
   const screen = block(css, ".table-screen");
   assert.match(screen, /padding-left:\s*12px/);
   assert.match(screen, /padding-right:\s*12px/);
 });
 
-test("table cards are larger than the previous 52px phone size, hand cards stay 76px", () => {
-  assert.match(css, /\.circle-table\.n-6 \.card-slot \{ width: 60px; \}/);
-  assert.match(css, /\.circle-table\.n-6 \.card-slot \{ width: 70px; \}/);
-  assert.match(css, /\.circle-table\.n-6 \.card-slot \{ width: 54px; \}/);
-  const hand = block(css, ".hand .sk-card");
+test("table cards match the local hand size and stay at least 76px", () => {
+  assert.match(css, /\.circle-table\.n-6 \.card-slot \{ width: 76px; \}/);
+  assert.match(css, /\.circle-table\.n-6 \.card-slot \{ width: 84px; \}/);
+  assert.doesNotMatch(css, /\.circle-table\.n-6 \.card-slot \{ width: 54px; \}/);
+  assert.doesNotMatch(css, /\.circle-table\.n-6 \.card-slot \{ width: 60px; \}/);
   assert.match(css, /width: 76px;/);
   assert.doesNotMatch(block(css, ".hand"), /width:\s*60px/);
 });
@@ -502,7 +504,7 @@ test("the opening-lead lottery is shorter but still drawn at random", () => {
   assert.match(draw, /const ticks = 7;/);
   assert.match(draw, /const interval = 85;/);
   assert.match(draw, /, 420\)/);
-  assert.match(js, /抽邊個出先/);
+  assert.match(js, /決定先出者/);
   assert.match(draw, /openingLeaderName/);
 });
 

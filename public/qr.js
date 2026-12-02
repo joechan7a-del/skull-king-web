@@ -411,7 +411,7 @@ function penalty(mod) {
 export function qrMatrix(text) {
   const bytes = new TextEncoder().encode(text);
   const version = versionFor(bytes.length);
-  if (!version) throw new Error("文字太長，製作唔到二維碼");
+  if (!version) throw new Error("文字太長，無法製作二維碼");
   const data = encodeData(text, version);
   const codewords = interleave(data, version);
   const bits = bitsFromCodewords(codewords);

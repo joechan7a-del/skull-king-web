@@ -71,9 +71,9 @@ test("accounts hash passwords and persist coins on the same login", async () => 
   assert.equal(await verifyPassword("wrong-one", raw.passwordHash), false);
 
   const dup = await store.register("海盜王", "pass123");
-  assert.match(dup.error, /已經/);
+  assert.match(dup.error, /已被使用/);
   const bad = await store.login("海盜王", "nope-no");
-  assert.match(bad.error, /唔啱/);
+  assert.match(bad.error, /不正確/);
   const logged = await store.login("海盜王", "pass123");
   assert.equal(logged.account.id, created.account.id);
   await store.addCoins(created.account.id, 9);
@@ -88,7 +88,7 @@ test("friends can be added by account name and listed", async () => {
   const a = await store.register("阿明", "pass123");
   const b = await store.register("小芳", "pass123");
   const missing = await store.addFriend(a.account.id, "冇呢個人");
-  assert.match(missing.error, /搵唔到/);
+  assert.match(missing.error, /找不到/);
   const self = await store.addFriend(a.account.id, "阿明");
   assert.match(self.error, /自己/);
   const ok = await store.addFriend(a.account.id, "小芳");
@@ -174,7 +174,7 @@ test("login, friends and fill copy is in the client, and passwords are never log
   assert.match(js, /data-act="add-friend"/);
   assert.match(js, /data-act="invite-friend"/);
   assert.match(js, /上線/);
-  assert.match(js, /邀請佢入嚟一齊玩/);
+  assert.match(js, /可邀請一位上線（綠燈）好友一同對弈/);
   assert.match(js, /data-act="quick-start"/);
   assert.match(js, /本桌固定五人/);
   assert.match(js, /friend-light/);

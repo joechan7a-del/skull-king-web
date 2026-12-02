@@ -24,10 +24,10 @@ function extract(fn) {
   return js.slice(start, next > start ? next : start + 20000);
 }
 
-test("cache bust is c33 on html, css, js, and manifest", () => {
-  assert.match(html, /app\.js\?v=c33/);
-  assert.match(html, /styles\.css\?v=c33/);
-  assert.match(html, /site\.webmanifest\?v=c33/);
+test("cache bust is c34 on html, css, js, and manifest", () => {
+  assert.match(html, /app\.js\?v=c34/);
+  assert.match(html, /styles\.css\?v=c34/);
+  assert.match(html, /site\.webmanifest\?v=c34/);
   assert.doesNotMatch(html, /v=c32/);
 });
 
@@ -56,7 +56,9 @@ test("skill display names are the five content names, not unused t177u character
   }
   const help = pirateAbilityHelp(PIRATE_ABILITIES[0]);
   assert.match(help, /修正預測/);
-  assert.match(help, /最後一個回合不可使用/);
+  assert.match(help, /可將自己的預測加一、減一，或維持不變。/);
+  assert.doesNotMatch(help, /Harry/);
+  assert.doesNotMatch(help, /最後一個回合不可使用/);
 });
 
 test("no pirate ability, including Harry, may be used on the last trick", () => {
@@ -80,13 +82,12 @@ test("dealing animation flies card backs to each seat at the start of a 局", ()
   assert.doesNotMatch(extract("dealOverlayHTML"), /gif/i);
 });
 
-test("pirate-ability overlay is a full opaque cover", () => {
+test("pirate-ability overlay is a box without a full-screen blackout", () => {
   const start = css.indexOf(".pirate-ability-overlay {");
   const block = css.slice(start, css.indexOf("}", start) + 1);
-  assert.match(block, /position:\s*fixed/);
-  assert.match(block, /inset:\s*0/);
-  assert.match(block, /background:\s*#0c0d0b/);
-  assert.doesNotMatch(block, /rgba\(/);
+  assert.match(block, /position:\s*absolute/);
+  assert.match(block, /background:\s*none/);
+  assert.doesNotMatch(block, /#0c0d0b/);
   assert.match(block, /z-index:\s*80/);
 });
 
@@ -102,8 +103,10 @@ test("home removes the start hint, labels Account and Name, and keeps the title 
   const home = extract("renderHome");
   assert.doesNotMatch(home, /home-hint/);
   assert.doesNotMatch(js, /你嘅名/);
-  assert.match(js, /Account:/);
-  assert.match(home, /Name:/);
+  assert.doesNotMatch(home, /Account:/);
+  assert.doesNotMatch(home, /Name:/);
+  assert.match(js, /帳號/);
+  assert.match(home, /名稱/);
   assert.match(home, /<h1>海賊王<\/h1>/);
   const brand = css.slice(css.indexOf(".brand {"), css.indexOf(".brand {") + 200);
   assert.match(brand, /padding-top:\s*12px/);
@@ -127,7 +130,7 @@ test("formal shorter rules include real card pictures and last-trick ability wor
   const rules = extract("renderRules");
   assert.match(rules, /本遊戲共三局/);
   assert.match(rules, /第三局各發八張/);
-  assert.match(rules, /\/cards\/\$\{file\}\.webp\?v=c33/);
+  assert.match(rules, /\/cards\/\$\{file\}\.webp\?v=c34/);
   assert.match(rules, /fig\("skullKing"/);
   assert.match(rules, /fig\("pirate-0"/);
   assert.match(rules, /fig\("yellow-14"/);

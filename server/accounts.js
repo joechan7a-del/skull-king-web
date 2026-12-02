@@ -26,17 +26,17 @@ export function accountNameKey(name) {
 export function validateAccountName(raw) {
   const name = normalizeAccountName(raw);
   if (name.length < 2 || name.length > 16) {
-    return { error: "帳號名要 2 至 16 個字，唔可以有空格。" };
+    return { error: "帳號名稱須為 2 至 16 個字，不可含空格。" };
   }
   if (!/^[\p{L}\p{N}_.\-]+$/u.test(name)) {
-    return { error: "帳號名只可以用文字、數字、底線或連字號。" };
+    return { error: "帳號名稱只可用文字、數字、底線或連字號。" };
   }
   return { name };
 }
 
 export function validatePassword(raw) {
   if (typeof raw !== "string") return { error: "請輸入密碼。" };
-  if (raw.length < 6 || raw.length > 72) return { error: "密碼要 6 至 72 個字。" };
+  if (raw.length < 6 || raw.length > 72) return { error: "密碼須為 6 至 72 個字。" };
   return { password: raw };
 }
 
@@ -91,7 +91,7 @@ export class MemoryStore {
     const pwd = validatePassword(rawPassword);
     if (pwd.error) return pwd;
     const key = accountNameKey(named.name);
-    if (this.byName.has(key)) return { error: "呢個帳號名已經有人用咗。" };
+    if (this.byName.has(key)) return { error: "此帳號名稱已被使用。" };
     const id = newId();
     const account = {
       id,
@@ -109,13 +109,13 @@ export class MemoryStore {
 
   async login(rawName, rawPassword) {
     const named = validateAccountName(rawName);
-    if (named.error) return { error: "帳號名或密碼唔啱。" };
+    if (named.error) return { error: "帳號名稱或密碼不正確。" };
     const pwd = validatePassword(rawPassword);
-    if (pwd.error) return { error: "帳號名或密碼唔啱。" };
+    if (pwd.error) return { error: "帳號名稱或密碼不正確。" };
     const id = this.byName.get(accountNameKey(named.name));
     const account = id ? this.accounts.get(id) : null;
     if (!account || !(await verifyPassword(pwd.password, account.passwordHash))) {
-      return { error: "帳號名或密碼唔啱。" };
+      return { error: "帳號名稱或密碼不正確。" };
     }
     const token = newSessionToken();
     this.sessions.set(token, account.id);
@@ -156,10 +156,10 @@ export class MemoryStore {
     if (named.error) return named;
     const friendId = this.byName.get(accountNameKey(named.name));
     const friend = friendId ? this.accounts.get(friendId) : null;
-    if (!friend) return { error: "搵唔到呢個帳號。" };
-    if (friend.id === me.id) return { error: "唔可以加自己做好友。" };
+    if (!friend) return { error: "找不到此帳號。" };
+    if (friend.id === me.id) return { error: "不可將自己加為好友。" };
     const mine = this.friends.get(me.id) || new Set();
-    if (mine.has(friend.id)) return { error: "已經係好友。" };
+    if (mine.has(friend.id)) return { error: "已經是好友。" };
     mine.add(friend.id);
     this.friends.set(me.id, mine);
     const theirs = this.friends.get(friend.id) || new Set();
@@ -223,7 +223,7 @@ export class PostgresStore {
       const existing = await client.query("SELECT id FROM accounts WHERE name_key = $1", [key]);
       if (existing.rowCount) {
         await client.query("ROLLBACK");
-        return { error: "呢個帳號名已經有人用咗。" };
+        return { error: "此帳號名稱已被使用。" };
       }
       await client.query(
         "INSERT INTO accounts (id, name, name_key, password_hash, coins) VALUES ($1, $2, $3, $4, 0)",
@@ -234,7 +234,7 @@ export class PostgresStore {
       return { token, account: { id, name: named.name, coins: 0 } };
     } catch (err) {
       try { await client.query("ROLLBACK"); } catch { /* ignore */ }
-      if (err && err.code === "23505") return { error: "呢個帳號名已經有人用咗。" };
+      if (err && err.code === "23505") return { error: "此帳號名稱已被使用。" };
       throw err;
     } finally {
       client.release();
@@ -243,9 +243,9 @@ export class PostgresStore {
 
   async login(rawName, rawPassword) {
     const named = validateAccountName(rawName);
-    if (named.error) return { error: "帳號名或密碼唔啱。" };
+    if (named.error) return { error: "帳號名稱或密碼不正確。" };
     const pwd = validatePassword(rawPassword);
-    if (pwd.error) return { error: "帳號名或密碼唔啱。" };
+    if (pwd.error) return { error: "帳號名稱或密碼不正確。" };
     const key = accountNameKey(named.name);
     const { rows } = await this.pool.query(
       "SELECT id, name, coins, password_hash FROM accounts WHERE name_key = $1",
@@ -253,7 +253,7 @@ export class PostgresStore {
     );
     const row = rows[0];
     if (!row || !(await verifyPassword(pwd.password, row.password_hash))) {
-      return { error: "帳號名或密碼唔啱。" };
+      return { error: "帳號名稱或密碼不正確。" };
     }
     const token = newSessionToken();
     await this.pool.query("INSERT INTO sessions (token, account_id) VALUES ($1, $2)", [token, row.id]);
@@ -307,13 +307,13 @@ export class PostgresStore {
     const named = validateAccountName(friendName);
     if (named.error) return named;
     const friend = await this.getByName(named.name);
-    if (!friend) return { error: "搵唔到呢個帳號。" };
-    if (friend.id === me.id) return { error: "唔可以加自己做好友。" };
+    if (!friend) return { error: "找不到此帳號。" };
+    if (friend.id === me.id) return { error: "不可將自己加為好友。" };
     const existing = await this.pool.query(
       "SELECT 1 FROM friendships WHERE account_id = $1 AND friend_id = $2",
       [me.id, friend.id],
     );
-    if (existing.rowCount) return { error: "已經係好友。" };
+    if (existing.rowCount) return { error: "已經是好友。" };
     const client = await this.pool.connect();
     try {
       await client.query("BEGIN");

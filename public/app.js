@@ -1,5 +1,5 @@
 import { cardFaceHTML, cardBackHTML, iconSVG, escapeHtml, CARD_HELP, SPECIAL_INFO, SUIT_INFO, cardHelpText, suitLabel, allCardArtUrls } from "./cards.js";
-import { pirateAbilityHelp } from "./pirates.js";
+import { pirateAbilityHelp, pirateSkillBlurb, pirateAbilityByCopyIndex } from "./pirates.js";
 
 const assetPreload = startAssetPreload();
 
@@ -407,7 +407,7 @@ function maybeCelebrateMake(v) {
   if (!made || state.makeToastKeys.has(key)) return;
   if (v.phase === "bidding") return;
   state.makeToastKeys.add(key);
-  showToast("估中喇！", { defer: true });
+  showToast("預測正確！", { defer: true });
   playMakeChime();
   haptic(20);
 }
@@ -434,13 +434,13 @@ function maybeLobbyToasts(v) {
   for (const p of snap) {
     if (p.id === me) continue;
     const old = prevMap.get(p.id);
-    if (!old) msg = `${p.name}入咗房`;
+    if (!old) msg = `${p.name}已加入房間`;
     else if (!old.ready && p.ready) msg = `${p.name}已準備`;
     else if (old.ready && !p.ready) msg = `${p.name}取消準備`;
   }
   for (const old of state.lobbySnapshot || []) {
     if (old.id === me) continue;
-    if (!nextMap.has(old.id)) msg = `${old.name}離開咗`;
+    if (!nextMap.has(old.id)) msg = `${old.name}已離開`;
   }
   state.lobbySnapshot = snap;
   if (msg) {
@@ -656,12 +656,12 @@ function haptic(ms = 12) {
 function connChipHTML() {
   const map = {
     open: ["ok", "已連線"],
-    reconnecting: ["wait", "重連緊"],
-    connecting: ["wait", "連線緊"],
+    reconnecting: ["wait", "正在重連"],
+    connecting: ["wait", "正在連線"],
     closed: ["down", "已斷線"],
-    idle: ["wait", "連線緊"],
+    idle: ["wait", "正在連線"],
   };
-  const [cls, label] = map[state.conn] || ["wait", "連線緊"];
+  const [cls, label] = map[state.conn] || ["wait", "正在連線"];
   return "<span class=\"conn-chip " + cls + "\" role=\"status\">" + label + "</span>";
 }
 
@@ -735,7 +735,7 @@ function resultsShareText(v) {
   const winner = uniqueFirstPlace(v);
   const headline = winner
     ? `${winner.name}${winner.id === v.yourId ? "（你）" : ""}勝出！`
-    : "呢場打和。";
+    : "本場賽和。";
   return `海賊王戰績\n${headline}\n${lines.join("\n")}\n一起來玩：${LIVE_SHARE_URL}`;
 }
 
@@ -1112,11 +1112,11 @@ function openingDrawHTML(v) {
   if (state.openingDrawKey !== key || state.openingDrawHiddenKey === key) return "";
   const name = escapeHtml(state.openingDrawLanded ? (v.openingLeaderName || state.openingDrawSpinName) : (state.openingDrawSpinName || "…"));
   const main = state.openingDrawLanded
-    ? `今場由<span class="opening-draw-name">${name}</span>先出`
+    ? `本場由<span class="opening-draw-name">${name}</span>先出`
     : `<span class="opening-draw-name">${name}</span>`;
   return `<div class="opening-draw-overlay" role="status" aria-live="polite">
     <div class="opening-draw-card">
-      <div class="opening-draw-kicker">抽邊個出先</div>
+      <div class="opening-draw-kicker">決定先出者</div>
       <div class="opening-draw-main">${main}</div>
     </div>
   </div>`;
@@ -1129,7 +1129,7 @@ function playWaitHTML(v) {
   const waiting = players.filter((_, i) => !played.has(i));
   if (!waiting.length) return "";
   const names = waiting.map((p) => escapeHtml(p.name) + (p.id === v.yourId ? "（你）" : "")).join("、");
-  return `<div class="play-wait" aria-live="polite">仲等：${names}</div>`;
+  return `<div class="play-wait" aria-live="polite">尚待：${names}</div>`;
 }
 
 function lastTrickCueHTML(v) {
@@ -1173,12 +1173,12 @@ function followSuitHintHTML(v) {
   const suit = ledSuitActive(v);
   if (!suit) return "";
   const labels = {
-    black: "呢個回合要跟黑色（骷髏旗）",
-    yellow: "呢個回合要跟黃色",
-    green: "呢個回合要跟綠色（鸚鵡）",
-    purple: "呢個回合要跟紫色",
+    black: "本回合須跟黑色（骷髏旗）",
+    yellow: "本回合須跟黃色",
+    green: "本回合須跟綠色（鸚鵡）",
+    purple: "本回合須跟紫色",
   };
-  const text = labels[suit] || `呢個回合要跟${suitLabel(suit)}`;
+  const text = labels[suit] || `本回合須跟${suitLabel(suit)}`;
   return `<div class="follow-suit-hint suit-${suit}" role="status">${suitPip(suit)}<span>${escapeHtml(text)}</span></div>`;
 }
 
@@ -1187,13 +1187,13 @@ function midTrickCueHTML(v) {
   const mid = (v.phase === "playing" || v.phase === "choosingTigress") && (v.trick || []).length;
   if (!mid) return "";
   const lead = v.currentTrickLead;
-  if (lead?.destroyed) return `<div class="table-status-chip void-soon" role="status">呢個回合快將作廢</div>`;
+  if (lead?.destroyed) return `<div class="table-status-chip void-soon" role="status">本回合即將作廢</div>`;
   if (lead && lead.leading === false) return `<div class="table-status-chip dim" role="status">尚未有人領先</div>`;
   if (lead && (lead.playerName || lead.cardLabel)) {
     const who = escapeHtml(lead.playerName || "");
     const card = escapeHtml(lead.cardLabel || "");
     const label = who && card ? `${who} · ${card}` : (who || card);
-    return `<div class="table-status-chip" role="status">而家最大：${label}</div>`;
+    return `<div class="table-status-chip" role="status">目前最大：${label}</div>`;
   }
   return "";
 }
@@ -1201,7 +1201,7 @@ function midTrickCueHTML(v) {
 function yourTurnHintHTML(v) {
   if (!v || v.phase !== "playing" || !v.isMyTurn) return "";
   if (v.openingLead && state.openingDrawHiddenKey !== openingDrawKey(v)) return "";
-  return `<div class="your-turn-hint" role="status">輪到你出牌</div>`;
+  return `<div class="your-turn-hint" role="status">現輪到你出牌</div>`;
 }
 
 function tableCuesRowHTML(v) {
@@ -1360,7 +1360,7 @@ function trickLogSheetHTML(v) {
   if (!log.length) return "";
   const blocks = log.map((t) => {
     const winnerName = (t.cards || []).find((c) => c.playerIndex === t.winnerIndex)?.playerName || "有人";
-    const winner = t.destroyed ? "呢個回合作廢" : `${winnerName}贏咗`;
+    const winner = t.destroyed ? "本回合作廢" : `${winnerName}獲勝`;
     const plays = (t.cards || []).map((played) => {
       const mine = v.players?.[played.playerIndex]?.id === v.yourId;
       const won = !t.destroyed && played.playerIndex === t.winnerIndex;
@@ -1378,7 +1378,7 @@ function trickLogSheetHTML(v) {
   return `<div class="overlay center" data-act="close-trick-log">
     <div class="sheet inspect-sheet" data-stop="1" data-sheet-dismiss="close-trick-log">
       ${sheetHandleHTML()}
-      <h2>呢局打過嘅回合</h2>
+      <h2>本局已完成的回合</h2>
       <div class="trick-log-list">${blocks}</div>
       <button class="btn btn-sheet" data-act="close-trick-log">返去牌桌</button>
     </div>
@@ -1416,7 +1416,7 @@ function setError(msg) {
 
 function send(payload) {
   if (!state.ws || state.ws.readyState !== WebSocket.OPEN) {
-    setError("尚未連上伺服器，請稍等再試。");
+    setError("尚未連上伺服器，請稍候再試。");
     return false;
   }
   state.ws.send(JSON.stringify(payload));
@@ -1494,7 +1494,7 @@ function connect({ onOpen } = {}) {
     }
     if (cb) cb();
     if (wasReconnect && state.screen !== "home") {
-      showToast("連返啦，牌局繼續", { defer: true });
+      showToast("已重新連線，牌局繼續", { defer: true });
       haptic(16);
     }
     render();
@@ -1551,7 +1551,7 @@ function scheduleReconnect() {
 
 function onMessage(msg) {
   if (msg.type === "error") {
-    if (/呢個名已經有人用咗/.test(msg.message || "")) {
+    if (/此名稱已被使用|呢個名已經有人用咗/.test(msg.message || "")) {
       const cur = (state.view?.lobbyPlayers || []).find((p) => p.id === state.view?.yourId)?.name;
       if (cur) {
         state.name = cur;
@@ -1560,7 +1560,7 @@ function onMessage(msg) {
     }
     setError(msg.message);
     // If reconnect failed, stay on home with the message.
-    if (state.screen !== "home" && /房間已經散|找不到之前|房號唔啱/.test(msg.message || "")) {
+    if (state.screen !== "home" && /房間已經解散|房間已經散|找不到先前的座位|找不到之前|房號不正確|房號唔啱/.test(msg.message || "")) {
       goHome({ clearToken: true });
       state.error = msg.message;
       render();
@@ -1693,7 +1693,7 @@ async function copyText(text) {
       showToast("已複製");
       return true;
     } catch {
-      showToast("複製唔到，請手動揀");
+      showToast("無法複製，請手動選取");
       return false;
     }
   }
@@ -1704,7 +1704,7 @@ async function pasteCode() {
     const raw = await navigator.clipboard.readText() || "";
     const code = extractJoinCode(raw);
     if (!code) {
-      showToast("剪貼板冇房號");
+      showToast("剪貼簿沒有房號");
       return;
     }
     state.joinCode = code;
@@ -1733,8 +1733,8 @@ function a2hsHTML() {
   if (!shouldShowA2hs()) return "";
   const ios = /iPhone|iPad|iPod/i.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
   const how = ios
-    ? "喺 Safari 撳底部分享掣，再揀「加到主畫面」，下次一撳就開。"
-    : "用瀏覽器選單揀「加到主畫面」或「安裝應用程式」，下次一撳就開。";
+    ? "在 Safari 點選底部分享按鈕，再選擇「加到主畫面」，以便下次直接開啟。"
+    : "請在瀏覽器選單選擇「加到主畫面」或「安裝應用程式」，以便下次直接開啟。";
   return "<div class=\"a2hs-tip\" role=\"status\"><p>想更似應用程式？" + how + "</p><button type=\"button\" class=\"btn-text\" data-act=\"dismiss-a2hs\">知喇</button></div>";
 }
 
@@ -1766,7 +1766,7 @@ function showCodeHTML(code) {
     "<div class=\"giant-code\">" + escapeHtml(code) + "</div>" +
     qr +
     "<p class=\"show-code-url\">" + escapeHtml(shareUrl(code)) + "</p>" +
-    "<p class=\"sub\">朋友用相機掃呢個碼、輸入房號，或者打開上面條連結，就可以加入。</p>" +
+    "<p class=\"sub\">朋友可用相機掃描此碼、輸入房號，或開啟上方連結加入。</p>" +
     "<button type=\"button\" class=\"btn btn-gold\" data-act=\"copy-code\">複製房號</button>" +
     "<button type=\"button\" class=\"btn btn-sheet\" data-act=\"close-show-code\">關閉</button>" +
     "</div></div>";
@@ -1829,7 +1829,7 @@ function tryResume() {
 function resumeSavedGame() {
   const code = savedRoomCode();
   if (!state.token || !code) {
-    setError("搵唔到之前嘅牌局。");
+    setError("找不到先前的牌局。");
     return;
   }
   state.code = code;
@@ -1876,7 +1876,7 @@ app.addEventListener("click", (e) => {
   const silentActs = t.classList.contains("overlay") && (act === "close-inspect" || act === "close-score-peek" || act === "close-prev-trick" || act === "close-show-code" || act === "cancel-leave");
   if (!cardActs && !silentActs) playUiClick();
   if (act === "create" || act === "quick-start") quickStartGame();
-  else if (act === "join") { setError("而家唔再用房號加入，請等好友邀請，或者自己開始遊戲。"); return; }
+  else if (act === "join") { setError("現已改為以邀請加入。請等候好友邀請，或自行開始遊戲。"); return; }
   else if (act === "show-login") { state.accountForm = "login"; state.accountError = ""; render(); return; }
   else if (act === "show-register") { state.accountForm = "register"; state.accountError = ""; render(); return; }
   else if (act === "cancel-account") { state.accountForm = "closed"; state.authPasswordDraft = ""; state.accountError = ""; render(); return; }
@@ -1979,7 +1979,7 @@ app.addEventListener("click", (e) => {
   else if (act === "bid-edit-cancel") { state.editingBid = false; render(); return; }
   else if (act === "bid-pick") { state.bidValue = Number(t.dataset.n); haptic(10); render(); }
   else if (act === "bid-submit") {
-    if (state.bidValue == null) { setError("請先揀你叫幾多回合。"); return; }
+    if (state.bidValue == null) { setError("請先選擇預測的回合數目。"); return; }
     haptic(16);
     state.editingBid = false;
     send({ type: "bid", value: state.bidValue });
@@ -2116,10 +2116,10 @@ window.addEventListener("popstate", () => {
 
 function bannerHTML() {
   if (state.conn === "reconnecting" || state.conn === "closed") {
-    return `<div class="banner warn reconnect" role="status">連線斷咗，正在重新連接。請稍等，唔好離開呢頁。</div>`;
+    return `<div class="banner warn reconnect" role="status">連線已中斷，正在重新連接。請稍候，勿離開本頁。</div>`;
   }
   if (state.conn === "connecting") {
-    return `<div class="banner info reconnect" role="status">連線緊，請稍等…</div>`;
+    return `<div class="banner info reconnect" role="status">正在連線，請稍候…</div>`;
   }
   return "";
 }
@@ -2158,26 +2158,26 @@ function openInspect(cardId, why) {
 
 function cardPlayWhy(card, v) {
   if (!v || !card) return "";
-  if (v.phase === "bidding") return "要先叫牌，叫完先輪到出牌。";
-  if (v.phase === "trickResult") return "等呢個回合結果完咗，先出下一張。";
-  if (v.phase === "choosingTigress") return "請先揀母老虎當海盜定逃脫。";
+  if (v.phase === "bidding") return "須先完成預測，方可出牌。";
+  if (v.phase === "trickResult") return "請待本回合結果結束後，再打出下一張。";
+  if (v.phase === "choosingTigress") return "請先選擇母老虎作海盜或逃脫。";
   if (v.phase !== "playing") return "";
   const legal = new Set(v.legalCardIds || []);
   if (legal.has(card.id)) return "";
   if (!v.isMyTurn) {
     const cur = (v.players || [])[v.currentPlayerIndex];
-    return `仲未到你出牌，而家輪到${cur?.name || "其他玩家"}。`;
+    return `尚未輪到你出牌，現由${cur?.name || "其他玩家"}出牌。`;
   }
   if (v.ledSuit && SUIT_INFO[v.ledSuit]) {
-    return `而家要跟${suitLabel(v.ledSuit)}。你手上有呢種花，所以唔可以出其他顏色嘅數字牌；特殊牌就隨時可出。`;
+    return `現須跟${suitLabel(v.ledSuit)}。你手中有該花色，故不可改出其他顏色的數字牌；特殊牌則可隨時打出。`;
   }
-  return "呢張牌而家唔可以出。";
+  return "此牌現時不可打出。";
 }
 
 function bidHint(cardsDealt, value) {
-  if (value == null) return "睇完手牌先叫。叫 0 即係預測一個回合都唔贏。";
-  if (value === 0) return `叫 0：預測一個回合都唔贏。估中加 ${10 * cardsDealt} 分，一旦贏咗回合就要扣 ${10 * cardsDealt} 分。`;
-  return `叫 ${value} 回合：估中加 ${20 * value} 分；估錯就差幾回合，每差 1 回合扣 10 分。`;
+  if (value == null) return "請先查看手牌，再作出預測。預測為零，即表示該局不打算贏得任何回合。";
+  if (value === 0) return `預測為零：表示該局不打算贏得任何回合。若正確，加 ${10 * cardsDealt} 分；一旦贏得回合，則扣除同樣分數。`;
+  return `預測 ${value} 回合：正確則加 ${20 * value} 分；錯誤則按相差回合，每差 1 回合扣 10 分。`;
 }
 
 
@@ -2190,7 +2190,7 @@ function inspectPlayButtonsHTML(ins, card) {
       <button type="button" class="btn btn-ink" data-act="confirm-tig-escape" data-id="${escapeHtml(card.id)}">確定當逃脫出</button>
     </div>`;
   }
-  return `<button type="button" class="btn btn-gold" data-act="confirm-inspect-play" data-id="${escapeHtml(card.id)}">出呢張</button><div style="height:10px"></div>`;
+  return `<button type="button" class="btn btn-gold" data-act="confirm-inspect-play" data-id="${escapeHtml(card.id)}">打出此牌</button><div style="height:10px"></div>`;
 }
 
 function inspectHTML() {
@@ -2200,16 +2200,23 @@ function inspectHTML() {
     const items = Object.entries(CARD_HELP)
       .map(([key, text]) => {
         const name = SPECIAL_INFO[key]?.chineseName || key;
+        if (key === "pirate") {
+          const skills = [0, 1, 2, 3, 4].map((i) => {
+            const info = pirateAbilityByCopyIndex(i);
+            return `<p class="inspect-skill-name">${escapeHtml(info.chineseName)}</p><p class="inspect-skill">${escapeHtml(pirateSkillBlurb(info))}</p>`;
+          }).join("");
+          return `<div class="legend-item"><strong>${escapeHtml(name)}</strong><p>${escapeHtml(text)}</p>${skills}</div>`;
+        }
         return `<div class="legend-item"><strong>${escapeHtml(name)}</strong><p>${escapeHtml(text)}</p></div>`;
       })
       .join("");
     return `<div class="overlay center" data-act="close-inspect">
       <div class="sheet inspect-sheet" data-stop="1" data-sheet-dismiss="close-inspect">
         ${sheetHandleHTML()}
-        <h2>特殊牌係咩？</h2>
-        <p>特殊牌隨時可以出，唔使跟花。撳手牌右上角嘅「？」可以隨時再睇。</p>
+        <h2>特殊牌說明</h2>
+        <p>特殊牌可隨時打出，無須跟花。可點選手牌右上角的「？」再次查閱。</p>
         <div class="legend-list">${items}</div>
-        <button class="btn btn-sheet" data-act="close-inspect">取消</button>
+        <button class="btn btn-sheet" data-act="close-inspect">關閉</button>
       </div>
     </div>`;
   }
@@ -2218,12 +2225,21 @@ function inspectHTML() {
   const title = card.special
     ? (SPECIAL_INFO[card.special]?.chineseName || "")
     : `${SUIT_INFO[card.suit]?.chineseName || ""} ${card.rank}`;
+  let helpBlock = "";
+  if (card.special === "pirate") {
+    const info = pirateAbilityByCopyIndex(card.copyIndex ?? 0);
+    helpBlock = `<p>${escapeHtml(CARD_HELP.pirate)}</p>
+      <p class="inspect-skill-name">${escapeHtml(info?.chineseName || "")}</p>
+      <p class="inspect-skill">${escapeHtml(pirateSkillBlurb(info))}</p>`;
+  } else {
+    helpBlock = `<p>${escapeHtml(help)}</p>`;
+  }
   return `<div class="overlay center" data-act="close-inspect">
     <div class="sheet inspect-sheet inspect-card-sheet" data-stop="1" data-sheet-dismiss="close-inspect">
       ${sheetHandleHTML()}
       <div class="inspect-card${ins.why ? " illegal-shake" : ""}">${cardFaceHTML(card, { tigressAsPirate: ins.tigressAsPirate })}</div>
       <h2>${escapeHtml(title)}</h2>
-      <p>${escapeHtml(help)}</p>
+      ${helpBlock}
       ${ins.why ? `<p class="why-line">${escapeHtml(ins.why)}</p>` : ""}
       ${inspectPlayButtonsHTML(ins, card)}
       <button class="btn btn-sheet" data-act="close-inspect">取消</button>
@@ -2248,24 +2264,26 @@ function friendsPanelHTML() {
   const rows = (state.friends || []).map((f) => {
     const canInvite = f.online && !f.inGame && !state.view?.inGame;
     const status = f.online ? "上線" : "離線";
-    const extra = f.inGame ? `<span class="sub">打緊</span>` : "";
-    const act = canInvite ? ` data-act="invite-friend" data-id="${escapeHtml(f.id)}"` : "";
-    return `<div class="friend-row${canInvite ? " can-invite" : ""}"${act} role="${canInvite ? "button" : "group"}" aria-label="${escapeHtml(f.name)} ${status}">
+    const extra = f.inGame ? `<span class="sub">對局中</span>` : "";
+    const inviteBtn = canInvite
+      ? `<button type="button" class="btn btn-gold invite-btn" data-act="invite-friend" data-id="${escapeHtml(f.id)}">邀請</button>`
+      : "";
+    return `<div class="friend-row${canInvite ? " can-invite" : ""}" role="group" aria-label="${escapeHtml(f.name)} ${status}">
       <div class="friend-meta">
         <span class="friend-light ${f.online ? "on" : "off"}" aria-hidden="true"></span>
         <span class="name">${escapeHtml(f.name)}</span>
         <span class="${f.online ? "friend-on" : "friend-off"}">${status}</span>
       </div>
-      ${extra}
+      ${extra}${inviteBtn}
     </div>`;
-  }).join("") || `<p class="sub">未有好友。輸入帳號名就可以加。</p>`;
+  }).join("") || `<p class="sub">尚未有好友。輸入帳號名稱即可加入。</p>`;
   return `<div class="panel friends-panel">
     <h3>好友</h3>
-    <p class="sub">可以撳上線（綠燈）嘅一位好友，邀請佢入嚟一齊玩。</p>
+    <p class="sub">可邀請一位上線（綠燈）好友一同對弈。</p>
     <div class="friend-list">${rows}</div>
-    <label class="field-label" for="friend-name-input">用帳號名加好友</label>
+    <label class="field-label" for="friend-name-input">以帳號名稱加好友</label>
     <div class="name-edit-row">
-      <input id="friend-name-input" maxlength="16" placeholder="好友帳號名" value="${escapeHtml(state.friendNameDraft || "")}" autocomplete="off" />
+      <input id="friend-name-input" maxlength="16" placeholder="好友帳號名稱" value="${escapeHtml(state.friendNameDraft || "")}" autocomplete="off" />
       <button type="button" class="btn btn-gold" data-act="add-friend">加好友</button>
     </div>
   </div>`;
@@ -2276,7 +2294,7 @@ function accountBarHTML() {
     return `<div class="account-bar">
       <div class="account-who">
         <div class="account-identity">
-          <div class="account-line"><span class="account-label">Account:</span> <span class="account-name">${escapeHtml(state.account.name)}</span></div>
+          <div class="account-line"><span class="account-label">帳號</span> <span class="account-name">${escapeHtml(state.account.name)}</span></div>
         </div>
         ${coinChipHTML()}
       </div>
@@ -2285,7 +2303,7 @@ function accountBarHTML() {
   }
   if (state.accountForm === "closed") {
     return `<div class="account-bar guest">
-      <p class="sub">登入之後可以儲金幣同加好友一齊玩。唔登入用房號照樣開得局。</p>
+      <p class="sub">登入後可儲存金幣並加好友一同遊玩。未登入亦可開始遊戲。</p>
       <div class="account-actions">
         <button type="button" class="btn btn-ghost" data-act="show-login">登入</button>
         <button type="button" class="btn btn-gold" data-act="show-register">註冊</button>
@@ -2295,7 +2313,7 @@ function accountBarHTML() {
   const isReg = state.accountForm === "register";
   return `<div class="account-bar">
     <h3>${isReg ? "註冊帳號" : "登入"}</h3>
-    <p class="sub">用帳號名同密碼就得，唔使電郵。</p>
+    <p class="sub">使用帳號名稱與密碼即可，無須電郵。</p>
     <label class="field-label" for="account-name-input">帳號名</label>
     <input id="account-name-input" maxlength="16" placeholder="2 至 16 個字" value="${escapeHtml(state.accountNameDraft || "")}" autocomplete="username" />
     <label class="field-label" for="account-password-input">密碼</label>
@@ -2314,10 +2332,10 @@ function inviteOverlayHTML() {
   return `<div class="overlay center" data-act="decline-invite">
     <div class="sheet" data-stop>
       <h2>好友邀請</h2>
-      <p><strong>${escapeHtml(inv.fromName || "好友")}</strong> 邀請你入房 ${escapeHtml(inv.code)} 一齊玩。</p>
+      <p><strong>${escapeHtml(inv.fromName || "好友")}</strong> 邀請你加入房間 ${escapeHtml(inv.code)} 一同對弈。</p>
       <div class="actions">
         <button type="button" class="btn btn-gold" data-act="accept-invite">加入</button>
-        <button type="button" class="btn btn-ghost" data-act="decline-invite">唔好</button>
+        <button type="button" class="btn btn-ghost" data-act="decline-invite">婉拒</button>
       </div>
     </div>
   </div>`;
@@ -2380,7 +2398,7 @@ async function submitAccount(mode) {
     });
     const data = await res.json().catch(() => ({}));
     if (!res.ok || data.error || !data.token) {
-      state.accountError = data.error || "登入唔到，請再試。";
+      state.accountError = data.error || "無法登入，請再試。";
       return;
     }
     setAccountToken(data.token);
@@ -2396,7 +2414,7 @@ async function submitAccount(mode) {
     });
     showToast(mode === "register" ? "註冊成功" : "已登入");
   } catch {
-    state.accountError = "連線唔到，請稍後再試。";
+    state.accountError = "無法連線，請稍後再試。";
   } finally {
     state.authBusy = false;
     render();
@@ -2452,7 +2470,7 @@ function submitInviteFriend(friendId) {
     return;
   }
   if (state.view?.inGame) {
-    setError("打緊嘅一場請先離開，再邀請好友一齊玩。");
+    setError("請先離開目前對局，再邀請好友一同遊玩。");
     return;
   }
   const friend = (state.friends || []).find((f) => f.id === friendId);
@@ -2485,7 +2503,7 @@ async function quickStartGame() {
 
 function renderHome() {
   const lan = state.lanUrls.length
-    ? `<div class="lan-box">同一 Wi-Fi 嘅電話請打開：${state.lanUrls.map((u) => `<code>${escapeHtml(u)}</code>`).join("")}</div>`
+    ? `<div class="lan-box">同一 Wi-Fi 網絡的裝置請開啟：${state.lanUrls.map((u) => `<code>${escapeHtml(u)}</code>`).join("")}</div>`
     : "";
   return `
     ${bannerHTML()}
@@ -2500,15 +2518,15 @@ function renderHome() {
       </div>
       ${accountBarHTML()}
       <div class="home-start">
-        <label class="field-label" for="name-input">Name:</label>
-        <input id="name-input" maxlength="12" placeholder="你（唔填就叫「你」）" value="${escapeHtml(state.name)}" autocomplete="nickname" />
+        <label class="field-label" for="name-input">名稱</label>
+        <input id="name-input" maxlength="12" placeholder="顯示名稱（留空則稱為「你」）" value="${escapeHtml(state.name)}" autocomplete="off" />
         <button class="btn btn-gold btn-start" data-act="quick-start">開始遊戲</button>
         <div class="error-line">${escapeHtml(state.error)}</div>
       </div>
       ${state.account ? friendsPanelHTML() : ""}
       <div class="home-foot">
         <button class="btn-text" data-act="rules">遊戲規則</button>
-        <div class="footer-note">基本規則 · 八爪魚同白鯨 · 3 局 · 暫時唔包括贓物牌</div>
+        <div class="footer-note">基本規則 · 八爪魚與白鯨 · 3 局 · 暫不包括贓物牌</div>
         ${location.hostname === "localhost" || location.hostname === "127.0.0.1" ? lan : ""}
         ${a2hsHTML()}
       </div>
@@ -2538,11 +2556,11 @@ function renderLobby() {
     <div class="screen home waiting-screen">
       <div class="topbar">
         <button class="btn-text" data-act="leave">取消</button>
-        <h2>等緊好友</h2>
+        <h2>正在等候好友</h2>
         <div class="topbar-right">${coinChipHTML()}${connChipHTML()}${muteToggleHTML()}</div>
       </div>
       <div class="home-start">
-        <p>已邀請 <strong>${escapeHtml(waitingName)}</strong>，等緊佢入嚟一齊玩。佢接受之後會即刻開局，再用電腦補滿五人。</p>
+        <p>已邀請 <strong>${escapeHtml(waitingName)}</strong>。對方接受後將立即開局，並以電腦補滿五人。</p>
         <div class="player-list">${rows}</div>
         <div class="status">${escapeHtml(v.statusMessage || "")}</div>
         <div class="error-line">${escapeHtml(state.error)}</div>
@@ -2566,7 +2584,7 @@ function playerSeatStatus(p, v) {
     if (h && !h.connected) return "已斷線";
   }
   const bidding = v.phase === "bidding";
-  if (bidding) return p.hasBid ? "已叫牌" : "考慮緊…";
+  if (bidding) return p.hasBid ? "已預測" : "考慮中…";
   if (v.bidsRevealed) return "";
   return `${p.handCount} 張`;
 }
@@ -2579,16 +2597,17 @@ function seatBidLine(p, v) {
   const made = !busted && p.tricksWon === p.bid;
   const explode = busted && markBustExplode(p, v);
   const reveal = bidRevealAttr(v, p._visualIndex || 0);
-  const html = `<div class="seat-bidline${busted ? " busted" : made ? " made" : ""}${reveal.cls}" style="${reveal.style}" aria-label="叫 ${p.bid} 贏 ${p.tricksWon}${busted ? "，爆咗" : made ? "，夠回合" : ""}">
+  const html = `<div class="seat-bidline${busted ? " busted" : made ? " made" : ""}${reveal.cls}" style="${reveal.style}" aria-label="叫 ${p.bid} 贏 ${p.tricksWon}${busted ? "，超出預測" : made ? "，已達預測" : ""}">
     <span class="bid-call">叫 ${p.bid}</span>
     <span class="bid-sep">／</span>
     <span class="bid-won">贏 ${p.tricksWon}</span>
-    ${busted ? `<span class="bust-tag">爆咗</span>` : ""}
+    ${busted ? `<span class="bust-tag">超出預測</span>` : ""}
   </div>`;
   return { html, busted, made, explode };
 }
 
 function isPlayerThinking(p, v) {
+  if (v.abilityThinking && v.abilityThinkingPlayerId === p.id) return true;
   if (v.phase === "bidding") return !p.hasBid;
   return !!p.isTurn;
 }
@@ -2800,7 +2819,7 @@ function circleTableHTML(v) {
         && v.currentTrickLead.destroyed !== true
         && v.currentTrickLead.leading !== false
         && v.currentTrickLead.playerIndex === playerIndex;
-      card = `<button class="seat-card ${win ? "winner" : ""} ${midLead ? "leading-now" : ""} ${destroyed && !voidCause ? "voided" : ""}${voidCause ? " void-cause" : ""}${slam}" style="${animDelay}" data-act="inspect" data-id="${escapeHtml(played.card.id)}" aria-label="睇呢張牌">
+      card = `<button class="seat-card ${win ? "winner" : ""} ${midLead ? "leading-now" : ""} ${destroyed && !voidCause ? "voided" : ""}${voidCause ? " void-cause" : ""}${slam}" style="${animDelay}" data-act="inspect" data-id="${escapeHtml(played.card.id)}" aria-label="查看此牌">
            ${cardFaceHTML(played.card, { tigressAsPirate: played.tigressAsPirate, compact: true })}
            ${win ? `<div class="seat-win">贏</div>` : ""}
            ${voidCause ? `<div class="seat-win void-cause-tag">作廢</div>` : ""}
@@ -2808,7 +2827,7 @@ function circleTableHTML(v) {
     } else if (showSlots) {
       card = `<div class="seat-card empty"><div class="card-slot" aria-hidden="true"></div></div>`;
     }
-    const arrive = arriveFlag ? " seat-arrive" : "";
+    const arrive = "";
     const celebrate = win ? " winner-celebrate" : "";
     const bustCls = bidLine.busted ? " busted" : "";
     const boomCls = bidLine.explode ? " bust-explode" : "";
@@ -2829,7 +2848,7 @@ function circleTableHTML(v) {
           <div class="nm-row">
             <span class="nm">${escapeHtml(p.name)}${isMe ? "（你）" : ""}</span>
             ${dealerTag ? `<span class="seat-dealer">莊</span>` : ""}${leadTag ? `<span class="seat-lead">${leadTag}</span>` : ""}
-            ${thinking ? `<span class="seat-thinking">諗緊</span>` : ""}
+            ${thinking ? `<span class="seat-thinking">思考中</span>` : ""}
           </div>
           ${bidLine.html}
           <div class="seat-sub">${st ? `<span class="st">${escapeHtml(st)}</span>` : ""}${!bidding && v.phase !== "roundResult" && v.phase !== "gameOver" && v.phase !== "lobby" ? handStackHTML(p.handCount) : ""}<span class="sc">${p.score} 分</span></div>
@@ -2842,7 +2861,7 @@ function circleTableHTML(v) {
   const hasCards = (v.trick || []).length > 0;
   if (v.phase === "trickResult") center = "";
   else if (destroyed) center = `<div class="table-center void">本回合作廢，無人獲勝</div>`;
-  else if (!hasCards && bidding) center = `<div class="table-center dim">叫牌中</div>`;
+  else if (!hasCards && bidding) center = `<div class="table-center dim">正在預測</div>`;
   else if (!hasCards) center = `<div class="table-center dim">本回合尚未出牌</div>`;
   else center = "";
 
@@ -2879,11 +2898,11 @@ function trickResultOverlayHTML(v) {
   const meIndex = (v.players || []).findIndex((p) => p.id === v.yourId);
   const mine = !v.lastTrickDestroyed && meIndex >= 0 && meIndex === v.lastWinnerIndex;
   let title;
-  if (v.lastTrickDestroyed) title = "呢個回合作廢";
-  else if (mine) title = "你贏咗呢個回合";
+  if (v.lastTrickDestroyed) title = "本回合作廢";
+  else if (mine) title = "你贏得本回合";
   else {
     const winner = (v.players || [])[v.lastWinnerIndex];
-    title = `${winner?.name || "有人"}贏咗呢個回合`;
+    title = `${winner?.name || "有人"}贏得本回合`;
   }
   const whyText = v.lastTrickExplanation || v.statusMessage || "";
   const why = whyText ? `<p class="trick-result-why">${escapeHtml(whyText)}</p>` : "";
@@ -2920,9 +2939,9 @@ function myBidTrackHTML(v) {
   if (v.phase === "bidding" || v.phase === "roundResult" || v.phase === "gameOver") return "";
   const busted = me.tricksWon > me.bid;
   let text;
-  if (busted) text = `你已爆咗：叫 ${me.bid} 贏 ${me.tricksWon}`;
+  if (busted) text = `你已超出預測：叫 ${me.bid} 贏 ${me.tricksWon}`;
   else if (me.tricksWon === me.bid) text = `你：叫 ${me.bid} 贏 ${me.tricksWon}，已經夠回合`;
-  else text = `你：叫 ${me.bid} 贏 ${me.tricksWon}，仲差 ${me.bid - me.tricksWon} 回合`;
+  else text = `你：叫 ${me.bid} 贏 ${me.tricksWon}，尚欠 ${me.bid - me.tricksWon} 回合`;
   return `<div class="my-bid-track${busted ? " busted" : ""}">${escapeHtml(text)}</div>`;
 }
 
@@ -2932,15 +2951,15 @@ function scorePeekHTML(v) {
     const mine = p.id === v.yourId;
     let bid = "—";
     if (v.bidsRevealed && p.bid != null) bid = `叫 ${p.bid}／贏 ${p.tricksWon}`;
-    else if (mine && p.hasBid && p.bid != null) bid = `你叫咗 ${p.bid}`;
+    else if (mine && p.hasBid && p.bid != null) bid = `你已預測 ${p.bid}`;
     else if (v.phase === "bidding") bid = p.hasBid ? "已叫" : "未叫";
     return `<tr class="${mine ? "me" : ""}"><td>${escapeHtml(p.name)}${mine ? "（你）" : ""}</td><td>${escapeHtml(bid)}</td><td><strong>${p.score}</strong></td></tr>`;
   }).join("");
   return `<div class="overlay center" data-act="close-score-peek">
     <div class="sheet" data-stop="1" data-sheet-dismiss="close-score-peek">
       ${sheetHandleHTML()}
-      <h2>而家分數</h2>
-      <p>呢個係到而家嘅總分；一局打完先會再計呢局得失。</p>
+      <h2>目前分數</h2>
+      <p>此為目前的累計總分；一局結束後，才會再計算該局得失。</p>
       <div class="score-wrap">
         <table class="score-table">
           <thead><tr><th>玩家</th><th>叫／贏</th><th>總分</th></tr></thead>
@@ -2970,7 +2989,7 @@ function prevTrickSheetHTML(v) {
   let result;
   if (t.explanation) result = t.explanation;
   else if (t.destroyed) result = "本回合作廢，無人獲勝（八爪魚或白鯨）。";
-  else result = `${winnerName || "有人"}贏咗呢個回合。`;
+  else result = `${winnerName || "有人"}贏得本回合。`;
   const plays = (t.cards || []).map((played) => {
     const mine = (v.players || [])[played.playerIndex]?.id === v.yourId;
     const name = escapeHtml(played.playerName || (v.players || [])[played.playerIndex]?.name || "");
@@ -3062,38 +3081,38 @@ function renderTable() {
     const btns = Array.from({ length: n + 1 }, (_, i) => {
       const on = state.bidValue === i ? "on" : "";
       const zero = i === 0 ? " bid-zero" : "";
-      const label = i === 0 ? `<span class="bid-n">0</span><span class="bid-cue">預測唔贏</span>` : String(i);
+      const label = i === 0 ? `<span class="bid-n">0</span><span class="bid-cue">預測為零</span>` : String(i);
       return `<button type="button" class="${on}${zero}" data-act="bid-pick" data-n="${i}">${label}</button>`;
     }).join("");
     const bidCount = (v.players || []).filter((p) => p.hasBid).length;
     const bidTotal = (v.players || []).length;
     const waitingBid = (v.players || []).filter((p) => !p.hasBid);
     const waitingHTML = waitingBid.length
-      ? ("<div class=\"bid-wait\" aria-live=\"polite\"><span>仲等</span> " + waitingBid.map((p) => "<span class=\"bid-wait-name\">" + escapeHtml(p.name) + (p.id === v.yourId ? "（你）" : "") + "</span>").join("") + "</div>")
-      : "<p class=\"bid-wait done\">所有人都叫咗。</p>";
-    const progress = `<p class="bid-progress">已叫 ${bidCount}／${bidTotal} 人</p>${waitingHTML}`;
+      ? ("<div class=\"bid-wait\" aria-live=\"polite\"><span>尚待</span> " + waitingBid.map((p) => "<span class=\"bid-wait-name\">" + escapeHtml(p.name) + (p.id === v.yourId ? "（你）" : "") + "</span>").join("") + "</div>")
+      : "<p class=\"bid-wait done\">全員已完成預測。</p>";
+    const progress = `<p class="bid-progress">已預測 ${bidCount}／${bidTotal} 人</p>${waitingHTML}`;
     if (alreadyBid && !editing) {
       bidPanel = `<div class="bid-panel">
-      <h3>已叫牌，等其他人</h3>
+      <h3>已完成預測，等候其他玩家</h3>
       ${progress}
-      <p>你叫咗 ${myBid} 回合。其他人叫咩要等齊先睇到。齊人揭曉之前你仍然可以改叫。</p>
-      <button type="button" class="btn btn-sheet" data-act="bid-edit">改叫牌</button>
+      <p>你已預測 ${myBid} 回合。須待全員完成後，方可看到他人的預測。揭曉之前仍可更改。</p>
+      <button type="button" class="btn btn-sheet" data-act="bid-edit">更改預測</button>
     </div>`;
     } else {
       const submitLabel = state.bidValue == null
-        ? "請先揀叫幾多回合"
-        : (alreadyBid ? `確定改叫 ${state.bidValue} 回合` : `確定叫 ${state.bidValue} 回合`);
+        ? "請先選擇預測的回合數目"
+        : (alreadyBid ? `確定改為預測 ${state.bidValue} 回合` : `確定預測 ${state.bidValue} 回合`);
       const needFirstBid = !alreadyBid;
       const pulsePick = needFirstBid && state.bidValue == null;
       const pulseConfirm = needFirstBid && state.bidValue != null;
       bidPanel = `<div class="bid-panel">
-      <h3>${alreadyBid ? "改叫幾多回合？" : "預測會贏幾多回合？"}</h3>
+      <h3>${alreadyBid ? "更改預測的回合數目？" : "預測會贏幾多回合？"}</h3>
       ${progress}
-      <p>${alreadyBid ? `而家叫咗 ${myBid} 回合。改完仍然會等其他人一齊揭曉。` : `睇完手牌先叫，可以叫 0 到 ${n}。其他人叫咩要等齊先睇到。`}</p>
+      <p>${alreadyBid ? `目前已預測 ${myBid} 回合。更改後仍須等候其他玩家一併揭曉。` : `請先查看手牌，再預測 0 至 ${n} 回合。須待全員完成後，方可看到他人的預測。`}</p>
       <p class="bid-hint">${escapeHtml(bidHint(n, state.bidValue))}</p>
       <div class="bid-grid${pulsePick ? " bid-need-pick" : ""}">${btns}</div>
       <div class="confirm-actions">
-        ${alreadyBid ? `<button type="button" class="btn btn-sheet" data-act="bid-edit-cancel">唔改</button>` : ""}
+        ${alreadyBid ? `<button type="button" class="btn btn-sheet" data-act="bid-edit-cancel">不更改</button>` : ""}
         <button class="btn btn-gold${pulseConfirm ? " bid-need-confirm" : ""}" data-act="bid-submit" ${state.bidValue == null ? "disabled" : ""}>${submitLabel}</button>
       </div>
     </div>`;
@@ -3208,7 +3227,7 @@ function renderTable() {
           ${roundRailHTML(v)}
           <div class="sub">${(() => {
             const total = v.tricksTotal || v.cardsDealt;
-            if (v.phase === 'bidding') return '各 ' + v.cardsDealt + ' 張 · 叫牌中';
+            if (v.phase === 'bidding') return '各 ' + v.cardsDealt + ' 張 · 正在預測';
             if (v.phase === 'roundResult' || v.phase === 'gameOver') return '各 ' + v.cardsDealt + ' 張 · 局滿';
             return '第 ' + (v.trickNumber || 1) + '／' + total + ' 回合';
           })()}</div>
@@ -3256,15 +3275,25 @@ function handOverlap(count) {
 }
 
 
+function pirateAbilityArt(ab) {
+  const card = { id: `ability-${ab.id}`, special: "pirate", copyIndex: ab.copyIndex ?? 0 };
+  return `<div class="pirate-ability-art">${cardFaceHTML(card)}</div>`;
+}
+
 function pirateAbilityHTML(v) {
   const ab = v?.pendingAbility;
   if (!v?.showPirateAbility || !ab) return "";
-  const title = `${escapeHtml(ab.chineseName)}（${escapeHtml(ab.officialName)}）`;
+  const title = escapeHtml(ab.chineseName || "");
+  const skill = escapeHtml(pirateSkillBlurb(ab) || "");
+  const art = pirateAbilityArt(ab);
   if (!ab.isMine) {
     return `<div class="pirate-ability-overlay" role="status">
       <div class="pirate-ability-card">
         <div class="pirate-ability-kicker">海盜能力</div>
-        <p>等${escapeHtml(ab.playerName || "對手")}使用${title}。</p>
+        ${art}
+        <h2>${title}</h2>
+        ${skill ? `<p class="pirate-ability-skill">${skill}</p>` : ""}
+        <p>請待${escapeHtml(ab.playerName || "對手")}使用「${title}」。</p>
       </div>
     </div>`;
   }
@@ -3274,16 +3303,16 @@ function pirateAbilityHTML(v) {
       const mine = p.id === v.yourId;
       return `<button type="button" class="btn ${mine ? "btn-gold" : "btn-sheet"}" data-act="pirate-rosie" data-index="${i}">${escapeHtml(p.name)}${mine ? "（你）" : ""}</button>`;
     }).join("");
-    body = `<p>揀邊個做下一回合嘅領牌（包括你自己）。</p><div class="pirate-ability-actions">${btns}</div>`;
+    body = `<p>請指定下一回合的先出者（包括你自己）。</p><div class="pirate-ability-actions">${btns}</div>`;
   } else if (ab.id === "bendt") {
     const n = state.bendtDiscardIds.length;
     const drawn = ab.drawnCount ?? 2;
-    body = `<p>已從未發嘅牌加咗 ${drawn} 張入手。請從手牌揀 2 張棄掉（${n}／2）。</p>
+    body = `<p>已從餘牌加抽 ${drawn} 張。請從手牌選擇兩張棄回（${n}／2）。</p>
       <div class="pirate-ability-actions">
         <button type="button" class="btn btn-gold" data-act="pirate-bendt-confirm" ${n === 2 ? "" : "disabled"}>確定棄牌</button>
       </div>`;
   } else if (ab.id === "rascal") {
-    body = `<p>旁注 0、10 定 20 分？呢局估中叫牌就加呢啲分，估唔中就扣。</p>
+    body = `<p>請選擇旁注 0、10 或 20 分。本局預測正確則加上該分，否則扣除。</p>
       <div class="pirate-ability-actions">
         <button type="button" class="btn btn-sheet" data-act="pirate-rascal" data-bet="0">0 分</button>
         <button type="button" class="btn btn-gold" data-act="pirate-rascal" data-bet="10">10 分</button>
@@ -3292,27 +3321,28 @@ function pirateAbilityHTML(v) {
   } else if (ab.id === "juanita") {
     const cards = ab.undealtCards || [];
     const grid = cards.length
-      ? `<div class="juanita-grid">${cards.map((c) => `<div class="juanita-card">${cardFaceHTML(c, { compact: true })}</div>`).join("")}</div>`
-      : `<p>呢一局已經冇剩低未發嘅牌。</p>`;
-    body = `<p>以下係呢一局未發嘅牌，只有你睇到。</p>${grid}
-      <div class="pirate-ability-actions"><button type="button" class="btn btn-gold" data-act="pirate-juanita-done">睇完</button></div>`;
+      ? `<div class="juanita-grid">${cards.map((c) => `<div class="juanita-card">${cardFaceHTML(c)}</div>`).join("")}</div>`
+      : `<p>本局已無尚未發出的牌。</p>`;
+    body = `<p>以下為本局尚未發出的牌，僅你可見。</p>${grid}
+      <div class="pirate-ability-actions"><button type="button" class="btn btn-gold" data-act="pirate-juanita-done">閱畢</button></div>`;
   } else if (ab.id === "harry") {
     const bid = ab.bid ?? 0;
     const max = ab.cardsDealt ?? bid;
     const minus = bid <= 0 ? "disabled" : "";
     const plus = bid >= max ? "disabled" : "";
-    body = `<p>目前的預測為 ${bid}。可將預測加一、減一，或保持不變。</p>
+    body = `<p>目前的預測為 ${bid}。可將預測加一、減一，或維持不變。</p>
       <div class="pirate-ability-actions">
         <button type="button" class="btn btn-sheet" data-act="pirate-harry" data-delta="-1" ${minus}>−1</button>
         <button type="button" class="btn btn-gold" data-act="pirate-harry" data-delta="0">不變</button>
         <button type="button" class="btn btn-sheet" data-act="pirate-harry" data-delta="1" ${plus}>+1</button>
       </div>`;
   } else {
-    body = `<p>${escapeHtml(pirateAbilityHelp(ab) || "請使用此海盜能力。")}</p>`;
+    body = `<p class="pirate-ability-skill">${skill || "請使用此海盜能力。"}</p>`;
   }
   return `<div class="pirate-ability-overlay" role="dialog" aria-label="海盜能力">
     <div class="pirate-ability-card">
       <div class="pirate-ability-kicker">海盜能力</div>
+      ${art}
       <h2>${title}</h2>
       ${body}
     </div>
@@ -3381,7 +3411,7 @@ function scoreHTML(v) {
       const mine = r.playerId === v.yourId;
       return `<tr class="${mine ? "me" : ""}">
         <td>${escapeHtml(r.playerName)}${mine ? "（你）" : ""}</td>
-        <td>${r.bid}／${r.taken}<span class="made-tag ${made ? "ok" : "bad"}">${made ? "估中" : "估錯"}</span></td>
+        <td>${r.bid}／${r.taken}<span class="made-tag ${made ? "ok" : "bad"}">${made ? "正確" : "錯誤"}</span></td>
         <td class="${r.bidPoints < 0 ? "neg" : r.bidPoints > 0 ? "pos" : ""}">${signed(r.bidPoints)}</td>
         <td>${r.bonus === 0 ? "–" : "+" + r.bonus}${r.rascalPoints ? `　旁注 ${signed(r.rascalPoints)}` : ""}</td>
         <td class="${r.roundTotal < 0 ? "neg" : r.roundTotal > 0 ? "pos" : ""}">${signed(r.roundTotal)}</td>
@@ -3398,16 +3428,16 @@ function scoreHTML(v) {
       <div class="hero-kicker">${kicker}</div>
       <p>你預測 ${meRow.bid}、贏得 ${meRow.taken}，叫牌分 ${signed(meRow.bidPoints)}${meRow.bonus ? `，獎勵 +${meRow.bonus}` : ""}${meRow.rascalPoints ? `，旁注 ${signed(meRow.rascalPoints)}` : ""}，本局 ${signed(meRow.roundTotal)}</p>
       <div class="hero-total">總分 <strong>${meRow.runningTotal}</strong></div>
-      ${over && v.coinAward ? `<p class="coin-award">完場金幣：${v.coinAward.score < 0 ? "負分當零" : `總分 ${v.coinAward.score}`}，獲得 <strong>${v.coinAward.coins}</strong> 金幣${v.coinAward.balance != null ? `（而家共 ${v.coinAward.balance}）` : ""}。</p>` : (over && state.account ? `<p class="coin-award">完場金幣會加喺你嘅帳號。</p>` : "")}
+      ${over && v.coinAward ? `<p class="coin-award">完場金幣：${v.coinAward.score < 0 ? "負分按零計算" : `總分 ${v.coinAward.score}`}，獲得 <strong>${v.coinAward.coins}</strong> 金幣${v.coinAward.balance != null ? `（現時共 ${v.coinAward.balance}）` : ""}。</p>` : (over && state.account ? `<p class="coin-award">完場金幣將記入你的帳號。</p>` : "")}
     </div>`;
   }
   const hostBtns = v.youAreHost
     ? `<div class="actions">
         <button class="btn btn-ink" data-act="back-lobby">返回大廳</button>
-        <button class="btn btn-gold" data-act="play-again">再嚟一場</button>
+        <button class="btn btn-gold" data-act="play-again">再來一場</button>
       </div>`
     : `<p>等房主決定再開一場定返回大廳。</p>`;
-  const nextLabel = v.round >= totalRounds(v) ? "睇總分" : "下一局";
+  const nextLabel = v.round >= totalRounds(v) ? "查看總分" : "下一局";
   const waiting = v.continueWaitingNames || [];
   const needed = v.continueNeeded || [];
   const ready = v.continueReady || [];
@@ -3415,12 +3445,12 @@ function scoreHTML(v) {
   let continueBtn;
   if (over) continueBtn = "";
   else if (meReady && waiting.length) {
-    continueBtn = `<p class="start-hint">你已睇完（${ready.length}/${needed.length}），仲等 ${waiting.map(escapeHtml).join("、")}。</p>
-      <button class="btn btn-ghost" disabled>已睇完</button>`;
+    continueBtn = `<p class="start-hint">你已閱畢（${ready.length}/${needed.length}），尚待 ${waiting.map(escapeHtml).join("、")}。</p>
+      <button class="btn btn-ghost" disabled>已閱畢</button>`;
   } else if (meReady) {
-    continueBtn = `<button class="btn btn-ghost" disabled>已睇完</button>`;
+    continueBtn = `<button class="btn btn-ghost" disabled>已閱畢</button>`;
   } else {
-    const waitNote = needed.length > 1 ? `<p class="start-hint">大家都睇完先會進入${v.round >= totalRounds(v) ? "總分" : "下一局"}。</p>` : "";
+    const waitNote = needed.length > 1 ? `<p class="start-hint">須待全員閱畢，方會進入${v.round >= totalRounds(v) ? "總分" : "下一局"}。</p>` : "";
     continueBtn = `${waitNote}<button class="btn btn-gold" data-act="continue">${nextLabel}</button>`;
   }
   return `<div class="overlay center">
@@ -3442,7 +3472,7 @@ function scoreHTML(v) {
 
 function renderRules() {
   const fig = (file, caption) =>
-    `<figure class="rules-card"><img src="/cards/${file}.webp?v=c33" alt="${caption}" width="784" height="1100" /><figcaption>${caption}</figcaption></figure>`;
+    `<figure class="rules-card"><img src="/cards/${file}.webp?v=c34" alt="${caption}" width="784" height="1100" /><figcaption>${caption}</figcaption></figure>`;
   const row = (...items) => `<div class="rules-card-row">${items.join("")}</div>`;
   return `
     ${bannerHTML()}
@@ -3455,38 +3485,40 @@ function renderRules() {
       <div class="rules-page" style="color:var(--cream)">
         <h2 style="color:var(--gold-soft);margin:0 0 12px">海賊王規則</h2>
 
-        <h3 style="color:var(--gold)">賽制</h3>
-        <p>本遊戲共三局。第一局各發六張，其後每局多發一張，第三局各發八張。發牌後，各玩家須同時預測自己將贏得的回合數目（須待全員完成後，方可看到他人的預測）。預測正確方可得分；預測錯誤則扣分。預測為零，即表示該局不打算贏得任何回合。</p>
+        <h3 style="color:var(--gold)">玩法</h3>
+        <p>本遊戲共三局。第一局各發六張，第二局各發七張，第三局各發八張。</p>
+        <p>發牌後，各人同時預測自己將贏得的回合數目。須待全員完成後，方可看到他人的預測。預測正確則得分；錯誤則扣分。預測為零，表示該局不打算贏得任何回合。</p>
 
         <h3 style="color:var(--gold)">牌張</h3>
-        <p>本版本使用 74 張家規組牌。數字牌如下：黃（寶藏箱）、綠（鸚鵡）、紫（海盜地圖）各 1–14；黑（骷髏旗）為王牌，1–13 各一張，另有黑 14 兩張。特殊牌為逃脫五張、海盜五張、人魚兩條、母老虎兩張、海賊王、八爪魚與白鯨各一張。</p>
+        <p>本版本使用 74 張家規組牌。黃（寶藏箱）、綠（鸚鵡）、紫（海盜地圖）各 1–14；黑（骷髏旗）為王牌，1–13 各一張，另有黑 14 兩張。特殊牌為逃脫五張、海盜五張、人魚兩條、母老虎兩張、海賊王、八爪魚與白鯨各一張。</p>
         ${row(fig("yellow-14", "黃 14 寶藏箱"), fig("green-14", "綠 14 鸚鵡"), fig("purple-14", "紫 14 海盜地圖"), fig("black-14", "黑 14 骷髏旗"))}
-        <p>特殊牌可隨時打出，無須跟花。對局中可開啟「牌義」隨時再閱。</p>
+        <p>特殊牌可隨時打出，無須跟花。對局中可開啟「牌義」查閱。</p>
         ${row(fig("escape", "逃脫"), fig("pirate-0", "海盜"), fig("mermaid-0", "人魚"), fig("tigress-0", "母老虎"), fig("skullKing", "海賊王"), fig("kraken", "八爪魚"), fig("whiteWhale", "白鯨"))}
-        <p><strong>逃脫</strong>：通常不會贏得回合。<strong>海盜</strong>大於人魚及數字牌。<strong>人魚</strong>大於數字牌，並且可以捕獲海賊王。<strong>海賊王</strong>大於海盜，但會被人魚捕獲。<strong>母老虎</strong>打出時須宣布作海盜或逃脫。<strong>八爪魚</strong>使本回合作廢，無人獲勝。<strong>白鯨</strong>使特殊牌作廢，由點數最高的數字牌獲勝。</p>
+        <p><strong>逃脫</strong>通常不會贏得回合。<strong>海盜</strong>大於人魚及數字牌。<strong>人魚</strong>大於數字牌，並可捕獲海賊王。<strong>海賊王</strong>大於海盜，但會被人魚捕獲。<strong>母老虎</strong>打出時須宣布作海盜或逃脫。<strong>八爪魚</strong>使本回合作廢，無人獲勝。<strong>白鯨</strong>使特殊牌作廢，由點數最高的數字牌獲勝。</p>
 
         <h3 style="color:var(--gold)">出牌</h3>
-        <p>首張有花色的牌決定本回合須跟的花色。若打出數字牌且手中持有該花，則必須跟出。特殊牌不受此限。黑色骷髏旗為王牌，大於其他三色數字牌。</p>
-        <p>若以逃脫或「母老虎作逃脫」領出，則其後第一張數字牌始定花色。若以人魚、海盜、海賊王、「母老虎作海盜」、八爪魚或白鯨領出，本回合無須跟花。花色既定之後，即使再出白鯨，其後的數字牌仍須跟已定花色。</p>
+        <p>首張有花色的牌，決定本回合須跟的花色。若你打出數字牌，且手中持有該花，則必須跟出。特殊牌不受此限。黑色骷髏旗大於其他三色數字牌。</p>
+        <p>若以逃脫或「母老虎作逃脫」領出，則其後第一張數字牌才定花。若以人魚、海盜、海賊王、「母老虎作海盜」、八爪魚或白鯨領出，本回合無須跟花。花色既定之後，即使再出白鯨，其後的數字牌仍須跟已定花色。</p>
 
         <h3 style="color:var(--gold)">勝負</h3>
-        <p>人魚可捕獲海賊王。海賊王大於海盜。海盜大於人魚及所有數字牌。同為海盜或同為人魚時，先出者獲勝。人魚、海盜與海賊王同時出現時，必為人魚獲勝，且只計算人魚捕獲海賊王的獎勵。全部為逃脫時，由先出者獲勝。</p>
+        <p>人魚可捕獲海賊王。海賊王大於海盜。海盜大於人魚及所有數字牌。同為海盜或同為人魚時，先出者獲勝。三者同時出現時，必為人魚獲勝，且只計算人魚捕獲海賊王的獎勵。全部為逃脫時，由先出者獲勝。</p>
         <p>八爪魚使本回合作廢：無人獲勝，亦不計捕獲獎勵。下一回合由「若未出八爪魚則會獲勝的玩家」先出。</p>
-        <p>白鯨使特殊牌全部作廢；數字牌不論花色與王牌，以點數最高者獲勝（點數相同則先出者勝）。若本回合並無數字牌，則如八爪魚一般作廢，下一回合由打出白鯨者先出。白鯨之下由數字牌獲勝時，仍可計算 14 點獎勵，但不計人魚、海盜、海賊王的捕獲獎勵。</p>
-        <p>同一回合若既有八爪魚又有白鯨，以較後打出的獸牌為準，先出者視作逃脫。一局最後一個回合作廢時，該局即告結束，該回合無人獲勝。因有回合可能作廢，一局實際贏得的回合總數可少於發牌張數；預測為零時，仍按該局張數加減十分。</p>
+        <p>白鯨使特殊牌全部作廢。數字牌不論花色與王牌，以點數最高者獲勝；點數相同則先出者勝。若本回合沒有數字牌，則回合作廢，下一回合由打出白鯨者先出。白鯨之下由數字牌獲勝時，仍可計算 14 點獎勵，但不計捕獲獎勵。</p>
+        <p>同一回合若既有八爪魚又有白鯨，以較後打出的獸牌為準，先出者視作逃脫。一局最後一個回合作廢時，該局即告結束，該回合無人獲勝。因此，一局實際贏得的回合，可能少於發牌張數。預測為零時，仍按該局張數加減十分。</p>
 
         <h3 style="color:var(--gold)">海盜能力</h3>
-        <p>若以具名海盜親自贏得該回合，且該回合並非該局最後一個回合，即可立即使用該海盜的能力。僅捕獲對手打出的海盜並不觸發。能力須立即使用，不得留至下一局。母老虎作海盜打出時，並無獨特能力。</p>
+        <p>若以具名海盜親自贏得該回合，且該回合不是該局最後一個回合，即可立即使用該能力。只捕獲對手打出的海盜，並不觸發。能力須立即使用，不得留至下一局。母老虎作海盜打出時，並無獨特能力。</p>
         ${row(fig("pirate-0", "修正預測"), fig("pirate-1", "察看餘牌"), fig("pirate-2", "指名先手"), fig("pirate-3", "額外押注"), fig("pirate-4", "抽二棄二"))}
-        <p><strong>修正預測</strong>（Harry the Giant）：可將自己的預測加一、減一，或保持不變。</p>
-        <p><strong>察看餘牌</strong>（Juanita Jade）：可私下查看本局尚未發出的牌。</p>
-        <p><strong>指名先手</strong>（Rosie D'Laney）：可指定任何一位玩家（包括自己）為下一回合先出者。</p>
-        <p><strong>額外押注</strong>（Rascal of Roatan）：可旁注 0、10 或 20 分。本局預測正確則加上該分數，不正確則扣除。</p>
-        <p><strong>抽二棄二</strong>（Bendt the Bandit）：從本局剩餘未發的牌加抽兩張，再從手牌棄回兩張。</p>
+        <p><strong>修正預測</strong>：可將自己的預測加一、減一，或維持不變。</p>
+        <p><strong>察看餘牌</strong>：可私下查看本局尚未發出的牌。</p>
+        <p><strong>指名先手</strong>：可指定任一玩家（包括自己）為下一回合先出者。</p>
+        <p><strong>額外押注</strong>：可旁注 0、10 或 20 分。預測正確則加上該分，否則扣除。</p>
+        <p><strong>抽二棄二</strong>：從剩餘未發的牌加抽兩張，再從手牌棄回兩張。</p>
 
         <h3 style="color:var(--gold)">計分</h3>
-        <p>預測一回合或以上且正確：每贏得一回合得 20 分。不正確：相差幾個回合，即扣 10 分乘以相差回合數。預測為零且確實未贏任何回合：得 10 分乘以該局張數；一旦贏得任何回合，則扣除同樣分數。</p>
-        <p>獎勵僅於預測正確時計算：普通 14 各 +10，黑色 14 +20（由該回合勝者取得）；海盜捕獲人魚每條 +20；海賊王捕獲海盜每個 +30；人魚捕獲海賊王 +40。</p>
+        <p>預測一回合或以上且正確：每贏得一回合得 20 分。不正確：相差幾個回合，即扣 10 分乘以相差回合數。</p>
+        <p>預測為零且確實未贏任何回合：得 10 分乘以該局張數。一旦贏得任何回合，則扣除同樣分數。</p>
+        <p>獎勵只在預測正確時計算：普通 14 各 +10，黑色 14 +20，由該回合勝者取得；海盜捕獲人魚每條 +20；海賊王捕獲海盜每個 +30；人魚捕獲海賊王 +40。</p>
 
         <h3 style="color:var(--gold)">本版本</h3>
         <p>採用 2021 年起 Grand Prix 規則，包括八爪魚與白鯨。組牌為官方 72 張基本套，另加一張黑 14 與一張母老虎，共 74 張。本桌固定五人。計分與勝負規則仍依官方。暫不包括贓物牌。</p>

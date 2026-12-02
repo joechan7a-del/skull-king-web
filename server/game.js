@@ -155,14 +155,14 @@ export class Game {
   }
 
   submitBid(playerId, value) {
-    if (this.phase !== PHASE.BIDDING) return { error: "而家唔係叫牌時間。" };
+    if (this.phase !== PHASE.BIDDING) return { error: "現時並非預測階段。" };
     const index = this.playerIndexById(playerId);
-    if (index < 0) return { error: "找不到呢位玩家。" };
+    if (index < 0) return { error: "找不到此玩家。" };
     const player = this.players[index];
-    if (player.isAI) return { error: "電腦玩家會自己叫牌。" };
+    if (player.isAI) return { error: "電腦玩家會自行預測。" };
     const bid = Math.min(this.cardsDealt, Math.max(0, Number(value)));
     if (!Number.isInteger(bid) || bid !== Number(value)) {
-      return { error: `叫牌要係 0 到 ${this.cardsDealt} 嘅整數。` };
+      return { error: `預測須為 0 至 ${this.cardsDealt} 的整數。` };
     }
     const changing = player.bid != null;
     if (changing && player.bid === bid) return { ok: true };
@@ -171,8 +171,8 @@ export class Game {
     const waiting = this.players.filter((p) => p.bid == null).map((p) => p.name);
     if (waiting.length) {
       this.statusMessage = changing
-        ? `${player.name}改叫咗牌。仲等緊 ${waiting.join("、")}。`
-        : `已叫牌。仲等緊 ${waiting.join("、")}。`;
+        ? `${player.name}已更改預測。尚待 ${waiting.join("、")}。`
+        : `已完成預測。尚待 ${waiting.join("、")}。`;
     }
     this._maybeRevealBids();
     return { ok: true, changed: changing };
@@ -180,17 +180,17 @@ export class Game {
 
   playCard(playerId, cardId, tigressAsPirate) {
     if (this.phase === PHASE.CHOOSING_TIGRESS) {
-      return { error: "請先揀母老虎當海盜定逃脫。" };
+      return { error: "請先選擇母老虎作海盜或逃脫。" };
     }
-    if (this.phase !== PHASE.PLAYING) return { error: "而家唔係出牌時間。" };
+    if (this.phase !== PHASE.PLAYING) return { error: "現時並非出牌階段。" };
     const index = this.playerIndexById(playerId);
-    if (index < 0) return { error: "找不到呢位玩家。" };
-    if (index !== this.currentPlayerIndex) return { error: "仲未到你出牌。" };
+    if (index < 0) return { error: "找不到此玩家。" };
+    if (index !== this.currentPlayerIndex) return { error: "尚未輪到你出牌。" };
     const player = this.players[index];
     const card = player.hand.find((c) => c.id === cardId);
-    if (!card) return { error: "呢張牌唔喺你手上。" };
+    if (!card) return { error: "此牌不在你的手中。" };
     const legal = legalCards(player.hand, this.trick);
-    if (!legal.some((c) => c.id === card.id)) return { error: "呢張牌唔可以出：有花色就要跟花。" };
+    if (!legal.some((c) => c.id === card.id)) return { error: "此牌不可打出：持有該花色時必須跟出。" };
     if (card.special === "tigress") {
       if (tigressAsPirate !== true && tigressAsPirate !== false) {
         this.pendingTigress = { playerId, cardId };
@@ -200,27 +200,27 @@ export class Game {
         return { ok: true, needTigress: true };
       }
     } else if (tigressAsPirate != null) {
-      return { error: "只有母老虎先要宣布當海盜定逃脫。" };
+      return { error: "只有母老虎須宣布作海盜或逃脫。" };
     }
     return this._commitPlay(index, card, card.special === "tigress" ? !!tigressAsPirate : null);
   }
 
   resolveTigress(playerId, asPirate) {
-    if (this.phase !== PHASE.CHOOSING_TIGRESS) return { error: "而家唔使揀母老虎。" };
+    if (this.phase !== PHASE.CHOOSING_TIGRESS) return { error: "現時無須選擇母老虎。" };
     if (!this.pendingTigress || this.pendingTigress.playerId !== playerId) {
-      return { error: "而家唔係你揀母老虎。" };
+      return { error: "現時並非由你選擇母老虎。" };
     }
     const index = this.playerIndexById(playerId);
     const card = this.players[index].hand.find((c) => c.id === this.pendingTigress.cardId);
-    if (!card) return { error: "找不到母老虎呢張牌。" };
+    if (!card) return { error: "找不到該張母老虎。" };
     this.pendingTigress = null;
     return this._commitPlay(index, card, !!asPirate);
   }
 
   cancelTigress(playerId) {
-    if (this.phase !== PHASE.CHOOSING_TIGRESS) return { error: "而家唔使取消。" };
+    if (this.phase !== PHASE.CHOOSING_TIGRESS) return { error: "現時無須取消。" };
     if (!this.pendingTigress || this.pendingTigress.playerId !== playerId) {
-      return { error: "而家唔係你揀母老虎。" };
+      return { error: "現時並非由你選擇母老虎。" };
     }
     this.pendingTigress = null;
     this.phase = PHASE.PLAYING;
@@ -322,7 +322,7 @@ export class Game {
   }
 
   advanceTrickResult() {
-    if (this.phase !== PHASE.TRICK_RESULT) return { error: "而家唔係回合結果。" };
+    if (this.phase !== PHASE.TRICK_RESULT) return { error: "現時並非回合結果階段。" };
     if (this.pendingAbility) return { error: "請先使用海盜能力。", needAbility: true };
     this.previousTrick = this._snapshotPreviousTrick();
     const leader = this.lastNextLeaderIndex ?? this.lastWinnerIndex ?? this.currentPlayerIndex;
@@ -367,7 +367,7 @@ export class Game {
   }
 
   continueAfterRound() {
-    if (this.phase !== PHASE.ROUND_RESULT) return { error: "而家唔係局結算。" };
+    if (this.phase !== PHASE.ROUND_RESULT) return { error: "現時並非局結算階段。" };
     if (this.round >= TOTAL_ROUNDS) {
       this.phase = PHASE.GAME_OVER;
       const top = Math.max(...this.players.map((p) => p.score));
@@ -387,7 +387,7 @@ export class Game {
   }
 
   playAgain() {
-    if (this.phase !== PHASE.GAME_OVER) return { error: "遊戲仲未完。" };
+    if (this.phase !== PHASE.GAME_OVER) return { error: "遊戲尚未結束。" };
     this.start();
     return { ok: true };
   }
@@ -419,35 +419,35 @@ export class Game {
     const myIndex = this.playerIndexById(playerId);
     const current = this.players[this.currentPlayerIndex];
     if (this.phase === PHASE.BIDDING) {
-      return "睇完手牌，預測呢局會贏幾多回合。其他人嘅叫牌要等齊先睇到。";
+      return "請先查看手牌，再預測本局將贏得的回合數目。須待全員完成後，方可看到他人的預測。";
     }
     if (this.phase === PHASE.CHOOSING_TIGRESS) {
       return this.pendingTigress && this.pendingTigress.playerId === playerId
-        ? "請揀母老虎當海盜定逃脫。"
-        : `等${current?.name || "對手"}揀母老虎當海盜定逃脫。`;
+        ? "請選擇母老虎作海盜或逃脫。"
+        : `請待${current?.name || "對手"}選擇母老虎作海盜或逃脫。`;
     }
     if (this.pendingAbility) {
       const actor = this.players[this.pendingAbility.playerIndex];
       const info = pirateAbilityByCopyIndex(this.pendingAbility.copyIndex);
       const who = info ? `${info.chineseName}` : "海盜能力";
       return actor?.id === playerId
-        ? `你用${who}贏咗呢個回合，請即時使用能力。`
-        : `等${actor?.name || "對手"}使用${who}嘅能力。`;
+        ? `你以「${who}」贏得本回合，請立即使用該能力。`
+        : `請待${actor?.name || "對手"}使用「${who}」。`;
     }
     if (this.phase !== PHASE.PLAYING && this.phase !== PHASE.TRICK_RESULT) return "";
     const trick = this.phase === PHASE.TRICK_RESULT ? this.lastTrick : this.trick;
     if (!trick.length) {
       if (myIndex === this.currentPlayerIndex) {
-        return "由你先出呢一回合。第一張有花色嘅牌會定花；如果特殊牌先出，呢個回合就冇得跟花。";
+        return "由你先出本回合。首張有花色的牌將決定花色；若以特殊牌領出，本回合無須跟花。";
       }
-      return `等${current?.name || "對手"}先出。第一張有花色嘅牌會定花。`;
+      return `請待${current?.name || "對手"}先出。首張有花色的牌將決定花色。`;
     }
     const suit = ledSuit(trick);
     if (suit && SUIT_INFO[suit]) {
       const info = SUIT_INFO[suit];
-      return `而家要跟${info.shortName}色（${info.chineseName}）。你有呢種花就要跟；特殊牌隨時可出。`;
+      return `現須跟${info.shortName}色（${info.chineseName}）。持有該花色則必須跟出；特殊牌可隨時打出。`;
     }
-    return "呢個回合由特殊牌先出，冇得跟花，可以出任何牌。";
+    return "本回合由特殊牌領出，無須跟花，可打出任何牌。";
   }
 
 
@@ -499,29 +499,29 @@ export class Game {
       return { error: "現時無須使用海盜能力。" };
     }
     const actor = this.players[this.pendingAbility.playerIndex];
-    if (!actor || actor.id !== playerId) return { error: "而家唔係你使用海盜能力。" };
+    if (!actor || actor.id !== playerId) return { error: "現時並非由你使用海盜能力。" };
     const info = pirateAbilityByCopyIndex(this.pendingAbility.copyIndex);
-    if (!info || info.id !== this.pendingAbility.id) return { error: "找不到呢個海盜能力。" };
+    if (!info || info.id !== this.pendingAbility.id) return { error: "找不到該海盜能力。" };
 
     if (info.id === "rosie") {
       const leaderIndex = Number(choice.leaderIndex);
       if (!Number.isInteger(leaderIndex) || leaderIndex < 0 || leaderIndex >= this.players.length) {
-        return { error: "請揀邊個做下一回合領牌。" };
+        return { error: "請指定下一回合的先出者。" };
       }
       this.lastNextLeaderIndex = leaderIndex;
       const lead = this.players[leaderIndex];
       this.statusMessage = `${actor.name}使用「${info.chineseName}」，下一回合由${lead.name}先出。`;
     } else if (info.id === "bendt") {
       const ids = Array.isArray(choice.discardIds) ? [...new Set(choice.discardIds.map(String))] : [];
-      if (ids.length !== 2) return { error: "請從手牌揀 2 張棄掉。" };
+      if (ids.length !== 2) return { error: "請從手牌選擇兩張棄回。" };
       const picked = ids.map((id) => actor.hand.find((c) => c.id === id));
-      if (picked.some((c) => !c)) return { error: "要棄嘅牌唔喺你手上。" };
+      if (picked.some((c) => !c)) return { error: "要棄回的牌不在你的手中。" };
       actor.hand = sortHand(actor.hand.filter((c) => !ids.includes(c.id)));
       this.discards.push(...picked);
       this.statusMessage = `${actor.name}使用「${info.chineseName}」，加抽後已棄回兩張。`;
     } else if (info.id === "rascal") {
       const bet = Number(choice.bet);
-      if (![0, 10, 20].includes(bet)) return { error: "旁注只可以係 0、10 或 20 分。" };
+      if (![0, 10, 20].includes(bet)) return { error: "旁注只可為 0、10 或 20 分。" };
       actor.rascalBet = bet;
       this.statusMessage = bet
         ? `${actor.name}使用「${info.chineseName}」，旁注 ${bet} 分。`

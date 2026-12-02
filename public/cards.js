@@ -1,4 +1,4 @@
-import { pirateAbilityByCopyIndex, pirateAbilityHelp } from "./pirates.js";
+import { pirateAbilityByCopyIndex, pirateSkillBlurb } from "./pirates.js";
 
 const ICONS = {
   yellow: `<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M5 8h14l1.5 3H20v9H4v-9H3.5L5 8zm2 3v7h10v-7H7zm2-6h6l1 3H8l1-3z"/></svg>`,
@@ -57,12 +57,17 @@ export function cardHelpText(card, { tigressAsPirate = null } = {}) {
     if (card.special === "tigress" && tigressAsPirate === false) {
       return "此張母老虎已宣布作逃脫：通常不會贏得回合。";
     }
-    const base = CARD_HELP[card.special] || "";
     if (card.special === "pirate") {
-      const extra = pirateAbilityHelp(pirateAbilityByCopyIndex(card.copyIndex ?? 0));
-      return extra ? `${base}${base ? " " : ""}${extra}` : base;
+      const info = pirateAbilityByCopyIndex(card.copyIndex ?? 0);
+      const skill = pirateSkillBlurb(info);
+      const base = CARD_HELP.pirate || "";
+      return skill ? `${base}
+
+${info.chineseName}
+
+${skill}` : base;
     }
-    return base;
+    return CARD_HELP[card.special] || "";
   }
   if (card?.suit) {
     const trump = card.suit === "black" ? "黑色骷髏旗為王牌，大於其他花色的數字牌。" : "持有首出花色者必須跟出該花。黑色骷髏旗為王牌。";
@@ -114,7 +119,7 @@ export function cardArtUrl(card) {
 
 export function cardFaceLabel(card, { tigressAsPirate = null } = {}) {
   if (card?.special === "tigress" && tigressAsPirate != null) {
-    return tigressAsPirate ? "母老虎（當海盜）" : "母老虎（當逃脫）";
+    return tigressAsPirate ? "母老虎（作海盜）" : "母老虎（作逃脫）";
   }
   if (card?.special) return SPECIAL_INFO[card.special]?.chineseName || "";
   if (card?.suit) return `${SUIT_INFO[card.suit].shortName}${card.rank}`;
@@ -136,7 +141,7 @@ export function cardFaceHTML(card, { dimmed = false, tigressAsPirate = null, com
   const label = cardFaceLabel(card, { tigressAsPirate });
   const src = cardArtUrl(card);
   const declared = card.special === "tigress" && tigressAsPirate != null
-    ? `<span class="sk-card-flag">${tigressAsPirate ? "當海盜" : "當逃脫"}</span>`
+    ? `<span class="sk-card-flag">${tigressAsPirate ? "作海盜" : "作逃脫"}</span>`
     : "";
   return `<div class="${cls}" data-id="${escapeAttr(card.id)}" role="img" aria-label="${escapeAttr(label)}">
     <div class="sk-card-inner">

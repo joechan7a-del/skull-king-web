@@ -55,7 +55,7 @@ app.post("/api/register", async (req, res) => {
     sendAccount(res, 200, { token: result.token, account: result.account });
   } catch (err) {
     console.error("register failed");
-    sendAccount(res, 500, { error: "伺服器出咗問題，請稍後再試。" });
+    sendAccount(res, 500, { error: "伺服器出現問題，請稍後再試。" });
   }
 });
 
@@ -66,7 +66,7 @@ app.post("/api/login", async (req, res) => {
     sendAccount(res, 200, { token: result.token, account: result.account });
   } catch (err) {
     console.error("login failed");
-    sendAccount(res, 500, { error: "伺服器出咗問題，請稍後再試。" });
+    sendAccount(res, 500, { error: "伺服器出現問題，請稍後再試。" });
   }
 });
 
@@ -85,7 +85,7 @@ app.get("/api/me", async (req, res) => {
     if (!account) return sendAccount(res, 401, { error: "請先登入。" });
     sendAccount(res, 200, { account });
   } catch {
-    sendAccount(res, 500, { error: "伺服器出咗問題，請稍後再試。" });
+    sendAccount(res, 500, { error: "伺服器出現問題，請稍後再試。" });
   }
 });
 
@@ -96,7 +96,7 @@ app.get("/api/friends", async (req, res) => {
     const friends = await friendsSnapshot(account.id);
     sendAccount(res, 200, { friends });
   } catch {
-    sendAccount(res, 500, { error: "伺服器出咗問題，請稍後再試。" });
+    sendAccount(res, 500, { error: "伺服器出現問題，請稍後再試。" });
   }
 });
 
@@ -111,7 +111,7 @@ app.post("/api/friends", async (req, res) => {
     notifyFriendsChanged(account.id);
     if (result.friend?.id) notifyFriendsChanged(result.friend.id);
   } catch {
-    sendAccount(res, 500, { error: "伺服器出咗問題，請稍後再試。" });
+    sendAccount(res, 500, { error: "伺服器出現問題，請稍後再試。" });
   }
 });
 
@@ -144,7 +144,7 @@ wss.on("connection", (ws) => {
       .then(() => handle(ws, msg))
       .catch((err) => {
         console.error(err);
-        rooms.sendError(ws, "伺服器出咗問題，請稍後再試。");
+        rooms.sendError(ws, "伺服器出現問題，請稍後再試。");
       });
   });
 
@@ -257,7 +257,7 @@ async function handle(ws, msg) {
   }
   if (type === "listFriends") {
     const me = await accountFromMessage(ws, msg);
-    if (!me) return rooms.sendError(ws, "請先登入先可以睇好友。");
+    if (!me) return rooms.sendError(ws, "請先登入，方可查看好友。");
     await sendFriendsTo(ws);
     return;
   }
@@ -266,7 +266,7 @@ async function handle(ws, msg) {
     if (!me) return rooms.sendError(ws, "請先登入先可以邀請好友。");
     let seated = ws.roomCode ? rooms.rooms.get(ws.roomCode) : rooms.findRoomByAccount(me.id)?.room;
     if (seated?.game) {
-      return rooms.sendError(ws, "呢場已經開咗局，打完先再邀請好友。");
+      return rooms.sendError(ws, "本場已經開始，須待完場後再邀請好友。");
     }
     if (!seated) {
       const created = rooms.createRoom({ name: msg.name || me.name, accountId: me.id });
@@ -275,14 +275,14 @@ async function handle(ws, msg) {
       rooms.send(ws, { type: "welcome", token: created.player.token, playerId: created.player.id, code: created.room.code });
     }
     const human = seated.humans.find((h) => h.id === ws.playerId || h.accountId === me.id);
-    if (!human) return rooms.sendError(ws, "邀請唔到，請再試。");
+    if (!human) return rooms.sendError(ws, "無法完成邀請，請再試。");
     if (seated.humans.length >= seated.seats) return rooms.sendError(ws, "房間已滿。");
     const friends = await accounts.listFriends(me.id);
     const friend = friends.find((f) => f.id === msg.friendId || f.name === msg.name);
-    if (!friend) return rooms.sendError(ws, "只可以邀請你嘅好友。");
-    if (!isAccountOnline(friend.id)) return rooms.sendError(ws, "呢位好友而家唔喺線。");
+    if (!friend) return rooms.sendError(ws, "只可邀請你的好友。");
+    if (!isAccountOnline(friend.id)) return rooms.sendError(ws, "此好友現時不在線。");
     const friendSeat = rooms.findRoomByAccount(friend.id);
-    if (friendSeat?.room?.game) return rooms.sendError(ws, "呢位好友而家打緊第二場。");
+    if (friendSeat?.room?.game) return rooms.sendError(ws, "此好友正在進行另一場對局。");
     pendingInvites.set(friend.id, {
       code: seated.code,
       fromName: human.name || me.name,
@@ -299,7 +299,7 @@ async function handle(ws, msg) {
     if (!me) return rooms.sendError(ws, "請先登入。");
     const invite = pendingInvites.get(me.id);
     const code = msg.code || invite?.code;
-    if (!code) return rooms.sendError(ws, "冇得接受呢個邀請。");
+    if (!code) return rooms.sendError(ws, "無法接受此邀請。");
     pendingInvites.delete(me.id);
     if (ws.roomCode && ws.roomCode !== code) {
       const prev = rooms.rooms.get(ws.roomCode);
@@ -542,7 +542,7 @@ export async function start(port = PORT, host = HOST) {
       const urls = lanUrls(actual);
       console.log(`海賊王已啟動： http://localhost:${actual}`);
       if (urls.length) {
-        console.log("同一網絡嘅電話可以打開：");
+        console.log("同一網絡的裝置可以開啟：");
         for (const u of urls) console.log(`  ${u}`);
       }
       resolve(server);
