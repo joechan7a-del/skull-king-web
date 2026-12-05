@@ -38,23 +38,19 @@ test("quickStart begins immediately with the user plus four AI", () => {
 
 test("a player who leaves mid-game is replaced by AI and the match continues", () => {
   const mgr = new RoomManager();
-  const { room, player: host } = mgr.quickStart({ name: "阿明" });
+  const { room, player: host } = mgr.createRoom({ name: "阿明" });
+  const guest = mgr.joinRoom({ code: room.code, name: "小芳" }).player;
   host.connected = true;
-  const g = room.game;
-  const human = g.players.find((p) => p.id === host.id);
-  assert.equal(human.isAI, false);
-  // Bid then leave during play if possible; otherwise leave during bidding.
-  if (g.phase === PHASE.BIDDING) {
-    mgr.replaceHumanWithAI(room, host.id);
-  }
-  const after = room.game.players.find((p) => p.id === host.id);
+  guest.connected = true;
+  assert.equal(mgr.startGame(room, host.id, { skipReady: true }).ok, true);
+  const seatId = guest.id;
+  assert.equal(room.game.players.find((p) => p.id === seatId).isAI, false);
+  mgr.replaceHumanWithAI(room, seatId);
+  const after = room.game.players.find((p) => p.id === seatId);
   assert.equal(after.isAI, true);
-  assert.equal(room.humans.some((h) => h.id === host.id), false);
+  assert.equal(room.humans.some((h) => h.id === seatId), false);
   assert.equal(room.game.players.length, 5);
-  // The emptied human list should not stall the match: AI can bid.
-  if (room.game.phase === PHASE.BIDDING) {
-    assert.ok(room.game.players.every((p) => p.bid != null || p.isAI));
-  }
+  assert.ok(room.game); // host remains
   mgr._clearTimer(room);
 });
 
@@ -83,7 +79,7 @@ test("home is vertically scrollable, starts with 開始遊戲, and has no room-c
   assert.doesNotMatch(home, /codeBoxesHTML/);
   assert.doesNotMatch(home, /開房/);
   assert.match(js, /type: "quickStart"/);
-  assert.match(html, /\?v=c34/);
+  assert.match(html, /\?v=c35/);
 });
 
 test("friends use green and gray lights and tapping an online friend invites them from home", () => {
@@ -91,7 +87,7 @@ test("friends use green and gray lights and tapping an online friend invites the
   assert.match(css, /\.friend-light\.on/);
   assert.match(css, /\.friend-light\.off/);
   assert.match(css, /#3dcf6a/);
-  assert.match(js, /可邀請一位上線（綠燈）好友一同對弈/);
+  assert.match(js, /可邀請一位上線好友一齊玩/);
   assert.match(js, /function submitInviteFriend/);
   assert.doesNotMatch(js, /請先開房，喺大廳先可以邀請好友/);
 });

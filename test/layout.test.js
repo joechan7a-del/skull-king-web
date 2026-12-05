@@ -62,7 +62,7 @@ test("the felt keeps a locked mid-trick proportion on every in-game screen", () 
   assert.match(render, /circleTableHTML\(v\)/);
   const dockChunk = render.slice(render.indexOf("table-dock"), render.indexOf("pendingTigress"));
   assert.doesNotMatch(dockChunk, /circleTableHTML/);
-  assert.match(html, /app\.js\?v=c34/);
+  assert.match(html, /app\.js\?v=c35/);
   // overlays must stay out of the table flex flow
   assert.match(css, /\.confirm-bar\s*\{[^}]*position:\s*absolute/s);
   const banner = block(css, ".banner");
@@ -199,7 +199,7 @@ test("trick and round results are overlay dialogs and do not shrink the table", 
   const score = js.slice(js.indexOf("function scoreHTML"), js.indexOf("function renderRules"));
   assert.match(score, /class="overlay center"/);
   assert.match(score, /下一局/);
-  assert.match(html, /app\.js\?v=c34/);
+  assert.match(html, /app\.js\?v=c35/);
 });
 
 test("AI plays and post-win pauses are modestly longer", () => {
@@ -333,9 +333,9 @@ test("rules copy describes the 74-card house deck", () => {
   assert.doesNotMatch(js, /牌組 72 張：/);
 });
 
-test("cache bust is c34 and the site uses a licensed HK webfont", () => {
-  assert.match(html, /app\.js\?v=c34/);
-  assert.match(html, /styles\.css\?v=c34/);
+test("cache bust is c35 and the site uses a licensed HK webfont", () => {
+  assert.match(html, /app\.js\?v=c35/);
+  assert.match(html, /styles\.css\?v=c35/);
   assert.match(html, /fonts\.googleapis\.com/);
   assert.match(html, /Chiron\+Hei\+HK/);
   assert.match(css, /"Chiron Hei HK"/);
@@ -479,9 +479,9 @@ test("the five-player table stays centered and side seat info stays on screen", 
   assert.match(fn, /n === 5\) return \{ rx: 34, ry: 36 \}/);
   const left = block(css, ".seat.place-left .seat-meta");
   const right = block(css, ".seat.place-right .seat-meta");
-  assert.match(left, /top:\s*48px/);
+  assert.match(left, /top:\s*62px/);
   assert.match(left, /translateX\(-50%\)/);
-  assert.match(right, /top:\s*48px/);
+  assert.match(right, /top:\s*62px/);
   assert.match(right, /translateX\(-50%\)/);
   const screen = block(css, ".table-screen");
   assert.match(screen, /padding-left:\s*12px/);
