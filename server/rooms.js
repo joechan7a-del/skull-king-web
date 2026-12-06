@@ -46,10 +46,9 @@ export { TRICK_PAUSE_MS, AI_PAUSE_MS };
 export const DISCONNECT_GRACE_MS = 60 * 1000;
 
 export class RoomManager {
-  constructor({ rng, accounts, graceMs, onFriendsChanged } = {}) {
+  constructor({ rng, accounts, graceMs } = {}) {
     this.rng = typeof rng === "function" ? rng : Math.random;
     this.accounts = accounts || null;
-    this.onFriendsChanged = typeof onFriendsChanged === "function" ? onFriendsChanged : null;
     this.disconnectGraceMs = graceMs == null ? DISCONNECT_GRACE_MS : Number(graceMs);
     this.rooms = new Map();
     this.tokenToRoom = new Map();
@@ -59,16 +58,6 @@ export class RoomManager {
 
   setAccounts(accounts) {
     this.accounts = accounts || null;
-  }
-
-  setFriendsChangedHandler(fn) {
-    this.onFriendsChanged = typeof fn === "function" ? fn : null;
-  }
-
-  _notifyFriends(accountId) {
-    if (accountId && this.onFriendsChanged) {
-      try { this.onFriendsChanged(accountId); } catch { /* ignore */ }
-    }
   }
 
   createRoom({ name, accountId } = {}) {
@@ -133,40 +122,19 @@ export class RoomManager {
   leave(room, playerId, { dropSeat = false } = {}) {
     const human = room.humans.find((h) => h.id === playerId);
     if (!human) return;
-    const accountId = human.accountId;
     human.connected = false;
     human.ws = null;
     if (room.game && !dropSeat) {
       this._armDisconnectGrace(room, playerId);
       this.touch(room);
       this.schedule(room);
-      this._notifyFriends(accountId);
       return;
     }
     this._clearDisconnectGrace(room, playerId);
     if (room.game && dropSeat) {
-      const finished = room.game.phase === PHASE.GAME_OVER || room.game.phase === "gameOver";
-      if (finished) {
-        room.humans = room.humans.filter((h) => h.id !== playerId);
-        this.tokenToRoom.delete(human.token);
-        if (room.hostId === playerId) room.hostId = room.humans[0]?.id ?? null;
-        this.touch(room);
-        this._notifyFriends(accountId);
-        if (!room.humans.length) {
-          this._abandonMatch(room);
-          return;
-        }
-        this.broadcast(room);
-        return;
-      }
       this.replaceHumanWithAI(room, playerId);
       this.touch(room);
-      this._notifyFriends(accountId);
-      if (!room.humans.length) {
-        this._abandonMatch(room);
-        return;
-      }
-      if (room.humans.every((h) => !h.connected)) {
+      if (!room.humans.length || room.humans.every((h) => !h.connected)) {
         room.emptySince = Date.now();
       }
       this.schedule(room);
@@ -180,7 +148,6 @@ export class RoomManager {
       }
     }
     this.touch(room);
-    this._notifyFriends(accountId);
     if (!room.humans.length || room.humans.every((h) => !h.connected)) {
       room.emptySince = Date.now();
     }
@@ -217,10 +184,6 @@ export class RoomManager {
       }
     }
     this.touch(room);
-    if (!room.humans.length) {
-      this._abandonMatch(room);
-      return { ok: true, abandoned: true };
-    }
     return { ok: true };
   }
 
@@ -275,11 +238,6 @@ export class RoomManager {
       const gp = room.game.players.find((p) => p.id === playerId);
       if (gp) gp.name = cleaned;
     }
-    if (human.accountId && this.accounts?.setDisplayName) {
-      Promise.resolve(this.accounts.setDisplayName(human.accountId, cleaned))
-        .then(() => this._notifyFriends(human.accountId))
-        .catch(() => {});
-    }
     this.touch(room);
     return { ok: true };
   }
@@ -322,26 +280,20 @@ export class RoomManager {
     room.continuing = new Set();
     this.touch(room);
     this.schedule(room);
-    for (const h of room.humans) this._notifyFriends(h.accountId);
     return { ok: true };
   }
 
   backToLobby(room, playerId) {
     if (room.hostId !== playerId) return { error: "只可由房主返回大廳。" };
     if (!room.game) return { error: "已在大廳。" };
-    if (room.game.phase !== "gameOver" && room.game.phase !== PHASE.GAME_OVER) {
-      return { error: "須完場後方可返回大廳。" };
-    }
-    const accountIds = room.humans.map((h) => h.accountId).filter(Boolean);
+    if (room.game.phase !== "gameOver") return { error: "須完場後方可返回大廳。" };
     this._clearTimer(room);
     room.game = null;
     room.continuing = new Set();
     room.coinsAwarded = false;
     room.coinAwards = {};
-    room.guestChoices = {};
     for (const h of room.humans) h.ready = false;
     this.touch(room);
-    for (const id of accountIds) this._notifyFriends(id);
     return { ok: true };
   }
 
@@ -630,82 +582,6 @@ export class RoomManager {
     return bits.join("。") + "。";
   }
 
-  /** End an in-progress match with no humans left: no scoring, clear 對局中. */
-  _abandonMatch(room) {
-    if (!room) return;
-    const accountIds = (room.humans || []).map((h) => h.accountId).filter(Boolean);
-    this._clearTimer(room);
-    this._clearAllDisconnectGrace(room);
-    // Do not award coins or compute a final settlement for abandoned matches.
-    room.game = null;
-    room.coinsAwarded = false;
-    room.coinAwards = {};
-    room.guestChoices = {};
-    room.continuing = new Set();
-    for (const h of room.humans || []) {
-      this.tokenToRoom.delete(h.token);
-    }
-    room.humans = [];
-    room.hostId = null;
-    this.rooms.delete(room.code);
-    for (const id of accountIds) this._notifyFriends(id);
-  }
-
-  /** Guest settlement choice: notify the host only; host still drives rematch/lobby. */
-  guestSettlementChoice(room, playerId, choice) {
-    if (!room.game || (room.game.phase !== PHASE.GAME_OVER && room.game.phase !== "gameOver")) {
-      return { error: "現時無須選擇。" };
-    }
-    if (room.hostId === playerId) return { error: "房主請直接使用按鈕。" };
-    const human = room.humans.find((h) => h.id === playerId);
-    if (!human) return { error: "找不到此玩家。" };
-    const want = choice === "playAgain" ? "playAgain" : "home";
-    room.guestChoices = room.guestChoices || {};
-    room.guestChoices[playerId] = { choice: want, name: human.name, at: Date.now() };
-    const host = room.humans.find((h) => h.id === room.hostId);
-    if (host?.ws) {
-      const label = want === "playAgain" ? "再來一場" : "返回主頁";
-      this.send(host.ws, {
-        type: "guestChoice",
-        playerId,
-        name: human.name,
-        choice: want,
-        message: `${human.name}選擇了「${label}」。`,
-      });
-    }
-    this.touch(room);
-    if (want === "home") {
-      // Guest leaves the finished match immediately so friends no longer see 對局中.
-      this.leave(room, playerId, { dropSeat: true });
-      return { ok: true, left: true, choice: want };
-    }
-    return { ok: true, choice: want };
-  }
-
-  sendLike(room, playerId) {
-    if (!room.game) return { error: "遊戲尚未開始。" };
-    if (room.game.phase === PHASE.GAME_OVER || room.game.phase === "gameOver") {
-      return { error: "完場後不可讚。" };
-    }
-    const human = room.humans.find((h) => h.id === playerId)
-      || room.game.players.find((p) => p.id === playerId);
-    if (!human) return { error: "找不到此玩家。" };
-    const payload = {
-      type: "like",
-      playerId,
-      name: human.name,
-      at: Date.now(),
-    };
-    this.broadcastRaw(room, payload);
-    return { ok: true };
-  }
-
-  broadcastRaw(room, payload) {
-    for (const h of room.humans) {
-      if (h.ws && h.connected) this.send(h.ws, payload);
-    }
-  }
-
   findRoomByAccount(accountId) {
     if (!accountId) return null;
     for (const room of this.rooms.values()) {
@@ -719,7 +595,6 @@ export class RoomManager {
     if (!room?.game || room.game.phase !== PHASE.GAME_OVER || room.coinsAwarded) return;
     room.coinsAwarded = true;
     room.coinAwards = room.coinAwards || {};
-    for (const h of room.humans) this._notifyFriends(h.accountId);
     const jobs = [];
     for (const p of room.game.players) {
       if (p.isAI) continue;
@@ -852,15 +727,9 @@ export class RoomManager {
       const human = room.humans.find((h) => h.id === playerId);
       if (!human || human.connected) return;
       if (!room.game) return;
-      const accountId = human.accountId;
       this.replaceHumanWithAI(room, playerId);
       this.touch(room);
-      this._notifyFriends(accountId);
-      if (!room.humans.length) {
-        this._abandonMatch(room);
-        return;
-      }
-      if (room.humans.every((h) => !h.connected)) {
+      if (!room.humans.length || room.humans.every((h) => !h.connected)) {
         room.emptySince = Date.now();
       }
       this.broadcast(room);

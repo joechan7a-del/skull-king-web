@@ -24,10 +24,10 @@ function extract(fn) {
   return js.slice(start, next > start ? next : start + 20000);
 }
 
-test("cache bust is c35 on html, css, js, and manifest", () => {
-  assert.match(html, /app\.js\?v=c35/);
-  assert.match(html, /styles\.css\?v=c35/);
-  assert.match(html, /site\.webmanifest\?v=c35/);
+test("cache bust is c34 on html, css, js, and manifest", () => {
+  assert.match(html, /app\.js\?v=c34/);
+  assert.match(html, /styles\.css\?v=c34/);
+  assert.match(html, /site\.webmanifest\?v=c34/);
   assert.doesNotMatch(html, /v=c32/);
 });
 
@@ -130,7 +130,7 @@ test("formal shorter rules include real card pictures and last-trick ability wor
   const rules = extract("renderRules");
   assert.match(rules, /本遊戲共三局/);
   assert.match(rules, /第三局各發八張/);
-  assert.match(rules, /\/cards\/\$\{file\}\.webp\?v=c35/);
+  assert.match(rules, /\/cards\/\$\{file\}\.webp\?v=c34/);
   assert.match(rules, /fig\("skullKing"/);
   assert.match(rules, /fig\("pirate-0"/);
   assert.match(rules, /fig\("yellow-14"/);
@@ -168,37 +168,29 @@ test("mid-game disconnect keeps the seat for 60 seconds and allows reconnect", a
   mgr._clearTimer(room);
 });
 
-test("AI takes over a disconnected seat after the grace period; last human abandons without scoring", async () => {
+test("AI takes over a disconnected seat only after the grace period", async () => {
   const mgr = new RoomManager({ graceMs: 40 });
-  // Two humans so grace expiry replaces one seat with AI instead of abandoning the match.
-  const { room, player: host } = mgr.createRoom({ name: "阿明" });
-  const guest = mgr.joinRoom({ code: room.code, name: "小芳" }).player;
-  host.connected = true;
-  guest.connected = true;
-  room.seats = 5;
-  mgr.setAiFill(room, host.id, true);
-  mgr.setReady(room, guest.id, true);
-  assert.equal(mgr.startGame(room, host.id).ok, true);
-  const token = guest.token;
-  const seatId = guest.id;
-  mgr.leave(room, guest.id); // disconnect grace, not explicit drop
+  const { room, player } = mgr.quickStart({ name: "阿明" });
+  const token = player.token;
+  const seatId = player.id;
+  player.connected = true;
+  mgr.leave(room, player.id);
   assert.equal(room.game.players.find((p) => p.id === seatId).isAI, false);
   await new Promise((r) => setTimeout(r, 120));
   const after = room.game.players.find((p) => p.id === seatId);
   assert.equal(after.isAI, true);
   assert.equal(room.humans.some((h) => h.id === seatId), false);
-  assert.ok(room.game); // host remains, match continues
   const failed = mgr.reconnect(token);
   assert.ok(failed.error);
   mgr._clearAllDisconnectGrace(room);
   mgr._clearTimer(room);
 });
 
-test("client silently reconnects from a saved token; confirm-leave clears the token after an explicit leave", () => {
+test("client silently reconnects from a saved token and keeps the token after confirm-leave", () => {
   assert.match(js, /wantResume/);
   assert.match(js, /send\(\{ type: "reconnect", token: resumeToken \}\)/);
   const confirm = js.slice(js.indexOf('act === "confirm-leave"'), js.indexOf('act === "confirm-leave"') + 280);
-  assert.match(confirm, /goHome\(\{ clearToken: true \}\)/);
+  assert.match(confirm, /goHome\(\{ clearToken: false \}\)/);
   assert.doesNotMatch(extract("renderHome"), /resume-bar/);
   const sched = extract("scheduleReconnect");
   assert.match(sched, /state\.screen === "home"/);

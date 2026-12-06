@@ -141,7 +141,6 @@ const state = {
   account: null,
   friends: [],
   invite: null,
-  likeBursts: [],
   accountForm: "closed",
   accountNameDraft: "",
   authPasswordDraft: "",
@@ -1400,34 +1399,6 @@ function setToken(token, code) {
   if (code) localStorage.setItem(ROOM_KEY, code);
 }
 
-function pushLikeBurst(name) {
-  const id = `like-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
-  state.likeBursts = [...(state.likeBursts || []), { id, name: name || "玩家", at: Date.now() }];
-  render();
-  setTimeout(() => {
-    state.likeBursts = (state.likeBursts || []).filter((x) => x.id !== id);
-    render();
-  }, 3000);
-}
-
-function pushLocalLike(name) {
-  pushLikeBurst(name);
-}
-
-function likeOverlayHTML() {
-  const bursts = state.likeBursts || [];
-  if (!bursts.length) return "";
-  return `<div class="like-layer" aria-live="polite">${bursts.map((b) =>
-    `<div class="like-burst" data-id="${escapeHtml(b.id)}"><span class="like-heart" aria-hidden="true">讚</span><span class="like-name">${escapeHtml(b.name)}</span></div>`
-  ).join("")}</div>`;
-}
-
-function likeButtonHTML(v) {
-  if (!v?.inGame) return "";
-  if (v.phase === "gameOver" || v.phase === "lobby") return "";
-  return `<button type="button" class="like-fab" data-act="send-like" aria-label="讚">讚</button>`;
-}
-
 function showToast(msg, { defer = false } = {}) {
   state.toast = msg;
   clearTimeout(state.toastTimer);
@@ -1599,14 +1570,6 @@ function onMessage(msg) {
   if (msg.type === "account") {
     applyAccountMessage(msg);
     render();
-    return;
-  }
-  if (msg.type === "guestChoice") {
-    showToast(msg.message || `${msg.name || "好友"}已作出選擇`);
-    return;
-  }
-  if (msg.type === "like") {
-    pushLikeBurst(msg.name || "玩家");
     return;
   }
   if (msg.type === "invite") {
@@ -1786,7 +1749,7 @@ function leaveConfirmHTML() {
   return "<div class=\"overlay center\" data-act=\"cancel-leave\"><div class=\"sheet\" data-stop=\"1\" data-sheet-dismiss=\"cancel-leave\">" +
     sheetHandleHTML() +
     "<h2>確定離開？</h2>" +
-    "<p>離開後將立即由電腦代為出牌，座位不會為你保留。若只是斷線或重新整理，則仍有一分鐘可重連。</p>" +
+    "<p>若於一分鐘內返回，仍可回到同一座位。逾時則由電腦代為出牌。</p>" +
     "<div class=\"confirm-actions\"><button type=\"button\" class=\"btn btn-sheet\" data-act=\"cancel-leave\">繼續玩</button>" +
     "<button type=\"button\" class=\"btn btn-ink\" data-act=\"confirm-leave\">離開</button></div></div></div>";
 }
@@ -1993,7 +1956,7 @@ app.addEventListener("click", (e) => {
   else if (act === "confirm-leave") {
     state.leaveConfirm = false;
     send({ type: "leave" });
-    goHome({ clearToken: true });
+    goHome({ clearToken: false });
   }
   else if (act === "cancel-leave") {
     state.leaveConfirm = false;
@@ -2088,21 +2051,6 @@ app.addEventListener("click", (e) => {
   }
   else if (act === "play-again") send({ type: "playAgain" });
   else if (act === "back-lobby") send({ type: "backToLobby" });
-  else if (act === "guest-again") {
-    send({ type: "guestChoice", choice: "playAgain" });
-    showToast("已通知房主：再來一場");
-    return;
-  }
-  else if (act === "guest-home") {
-    send({ type: "guestChoice", choice: "home" });
-    goHome({ clearToken: true });
-    return;
-  }
-  else if (act === "send-like") {
-    send({ type: "like" });
-    pushLocalLike(state.view?.players?.find((p) => p.id === state.view?.yourId)?.name || state.name || "你");
-    return;
-  }
 });
 
 app.addEventListener("input", (e) => {
@@ -2316,7 +2264,6 @@ function friendsPanelHTML() {
   const rows = (state.friends || []).map((f) => {
     const canInvite = f.online && !f.inGame && !state.view?.inGame;
     const status = f.online ? "上線" : "離線";
-    const coins = Number(f.coins) || 0;
     const extra = f.inGame ? `<span class="sub">對局中</span>` : "";
     const inviteBtn = canInvite
       ? `<button type="button" class="btn btn-gold invite-btn" data-act="invite-friend" data-id="${escapeHtml(f.id)}">邀請</button>`
@@ -2325,7 +2272,6 @@ function friendsPanelHTML() {
       <div class="friend-meta">
         <span class="friend-light ${f.online ? "on" : "off"}" aria-hidden="true"></span>
         <span class="name">${escapeHtml(f.name)}</span>
-        <span class="friend-coins">金幣 ${coins}</span>
         <span class="${f.online ? "friend-on" : "friend-off"}">${status}</span>
       </div>
       ${extra}${inviteBtn}
@@ -2333,7 +2279,7 @@ function friendsPanelHTML() {
   }).join("") || `<p class="sub">尚未有好友。輸入帳號名稱即可加入。</p>`;
   return `<div class="panel friends-panel">
     <h3>好友</h3>
-    <p class="sub">可邀請一位上線好友一齊玩</p>
+    <p class="sub">可邀請一位上線（綠燈）好友一同對弈。</p>
     <div class="friend-list">${rows}</div>
     <label class="field-label" for="friend-name-input">以帳號名稱加好友</label>
     <div class="name-edit-row">
@@ -2855,6 +2801,7 @@ function circleTableHTML(v) {
       : (v.phase === "playing" && !(v.trick || []).length ? v.currentPlayerIndex : -1);
     const isLead = leadIndex === playerIndex;
     const leadTag = !isLead || bidding ? "" : ((v.trick || []).length ? "領牌" : "先出");
+    const dealerTag = playerIndex === v.dealerIndex ? "莊" : "";
     let card = "";
     if (played) {
       const playInfo = isJustPlayed(played.card.id);
@@ -2900,7 +2847,7 @@ function circleTableHTML(v) {
         <div class="seat-meta">
           <div class="nm-row">
             <span class="nm">${escapeHtml(p.name)}${isMe ? "（你）" : ""}</span>
-            ${leadTag ? `<span class="seat-lead">${leadTag}</span>` : ""}
+            ${dealerTag ? `<span class="seat-dealer">莊</span>` : ""}${leadTag ? `<span class="seat-lead">${leadTag}</span>` : ""}
             ${thinking ? `<span class="seat-thinking">思考中</span>` : ""}
           </div>
           ${bidLine.html}
@@ -3134,7 +3081,7 @@ function renderTable() {
     const btns = Array.from({ length: n + 1 }, (_, i) => {
       const on = state.bidValue === i ? "on" : "";
       const zero = i === 0 ? " bid-zero" : "";
-      const label = i === 0 ? `<span class="bid-n">0</span><span class="bid-cue">真男人</span>` : String(i);
+      const label = i === 0 ? `<span class="bid-n">0</span><span class="bid-cue">預測為零</span>` : String(i);
       return `<button type="button" class="${on}${zero}" data-act="bid-pick" data-n="${i}">${label}</button>`;
     }).join("");
     const bidCount = (v.players || []).filter((p) => p.hasBid).length;
@@ -3311,7 +3258,6 @@ function renderTable() {
     ${trickLogSheetHTML(v)}
     ${inspectHTML()}
     ${leaveConfirmHTML()}${showCodeHTML(v.code)}
-    ${likeOverlayHTML()}${likeButtonHTML(v)}
     ${roundSplashHTML()}
     ${confettiHTML()}
     ${toastHTML()}
@@ -3339,10 +3285,10 @@ function pirateAbilityHTML(v) {
   if (!v?.showPirateAbility || !ab) return "";
   const title = escapeHtml(ab.chineseName || "");
   const skill = escapeHtml(pirateSkillBlurb(ab) || "");
-  const art = ab.id === "juanita" ? "" : pirateAbilityArt(ab);
+  const art = pirateAbilityArt(ab);
   if (!ab.isMine) {
     return `<div class="pirate-ability-overlay" role="status">
-      <div class="pirate-ability-card${ab.id === "juanita" ? " juanita-box" : ""}">
+      <div class="pirate-ability-card">
         <div class="pirate-ability-kicker">海盜能力</div>
         ${art}
         <h2>${title}</h2>
@@ -3394,7 +3340,7 @@ function pirateAbilityHTML(v) {
     body = `<p class="pirate-ability-skill">${skill || "請使用此海盜能力。"}</p>`;
   }
   return `<div class="pirate-ability-overlay" role="dialog" aria-label="海盜能力">
-    <div class="pirate-ability-card${ab.id === "juanita" ? " juanita-box" : ""}">
+    <div class="pirate-ability-card">
       <div class="pirate-ability-kicker">海盜能力</div>
       ${art}
       <h2>${title}</h2>
@@ -3445,10 +3391,7 @@ function scoreHTML(v) {
         <button class="btn btn-ink" data-act="back-lobby">返回大廳</button>
         <button class="btn btn-gold" data-act="play-again">再來一場</button>
       </div>`
-      : `<div class="actions">
-        <button class="btn btn-ink" data-act="guest-home">返回主頁</button>
-        <button class="btn btn-gold" data-act="guest-again">再來一場</button>
-      </div>`;
+      : `<p>請等候房主決定再來一場或返回大廳。</p>`;
     return `<div class="overlay center">
     <div class="sheet">
       <h2>完場結算</h2>
@@ -3529,7 +3472,7 @@ function scoreHTML(v) {
 
 function renderRules() {
   const fig = (file, caption) =>
-    `<figure class="rules-card"><img src="/cards/${file}.webp?v=c35" alt="${caption}" width="784" height="1100" /><figcaption>${caption}</figcaption></figure>`;
+    `<figure class="rules-card"><img src="/cards/${file}.webp?v=c34" alt="${caption}" width="784" height="1100" /><figcaption>${caption}</figcaption></figure>`;
   const row = (...items) => `<div class="rules-card-row">${items.join("")}</div>`;
   return `
     ${bannerHTML()}

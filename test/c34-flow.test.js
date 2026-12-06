@@ -28,10 +28,10 @@ function block(src, sel) {
   return src.slice(start, src.indexOf("}", start) + 1);
 }
 
-test("cache bust is c35", () => {
-  assert.match(html, /app\.js\?v=c35/);
-  assert.match(html, /styles\.css\?v=c35/);
-  assert.match(html, /site\.webmanifest\?v=c35/);
+test("cache bust is c34", () => {
+  assert.match(html, /app\.js\?v=c34/);
+  assert.match(html, /styles\.css\?v=c34/);
+  assert.match(html, /site\.webmanifest\?v=c34/);
   assert.doesNotMatch(html, /v=c33/);
 });
 
@@ -41,7 +41,7 @@ test("t182u formal written Chinese replaces notable colloquial copy", () => {
   const friends = extract("friendsPanelHTML");
   assert.match(rooms, /找不到先前的座位，請重新加入。/);
   assert.doesNotMatch(js, /找不到之前嘅座位，試下重新加入。/);
-  assert.match(friends, /可邀請一位上線好友一齊玩/);
+  assert.match(friends, /可邀請一位上線（綠燈）好友一同對弈。/);
   assert.doesNotMatch(home, /可以撳上線/);
   assert.match(js, /思考中/);
   assert.doesNotMatch(js, /諗緊/);
@@ -83,7 +83,7 @@ test("t184u only the just-played card may animate; seats stay still", () => {
 test("t185u rules stay formal, simpler, illustrated, and Chinese-only for skills", () => {
   const rules = extract("renderRules");
   assert.match(rules, /本遊戲共三局。第一局各發六張，第二局各發七張，第三局各發八張。/);
-  assert.match(rules, /\/cards\/\$\{file\}\.webp\?v=c35/);
+  assert.match(rules, /\/cards\/\$\{file\}\.webp\?v=c34/);
   assert.match(rules, /fig\("skullKing"/);
   assert.match(rules, /fig\("pirate-0"/);
   assert.match(rules, /修正預測/);
@@ -170,7 +170,7 @@ test("t189u 察看餘牌 undealt cards are larger and three per row", () => {
   assert.match(fn, /juanita-grid/);
   assert.doesNotMatch(fn, /compact:\s*true/);
   const grid = block(css, ".juanita-grid");
-  assert.match(grid, /grid-template-columns:\s*repeat\(5,/);
+  assert.match(grid, /grid-template-columns:\s*repeat\(3,/);
   assert.doesNotMatch(css, /\.juanita-grid \.sk-card\.compact/);
 });
 
@@ -186,9 +186,9 @@ test("t192u other players' info boxes sit beside the felt, not flush to the edge
   const right = block(css, ".seat.place-right .seat-meta");
   const tl = block(css, ".seat.place-top-left .seat-meta");
   const tr = block(css, ".seat.place-top-right .seat-meta");
-  assert.match(left, /top:\s*62px/);
+  assert.match(left, /top:\s*48px/);
   assert.match(left, /translateX\(-50%\)/);
-  assert.match(right, /top:\s*62px/);
+  assert.match(right, /top:\s*48px/);
   assert.match(right, /translateX\(-50%\)/);
   assert.match(tl, /top:\s*14px/);
   assert.match(tl, /right:\s*52px/);

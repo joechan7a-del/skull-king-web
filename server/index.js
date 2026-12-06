@@ -188,25 +188,16 @@ function socketsFor(accountId) {
   return [...(online.get(accountId) || [])].filter((ws) => ws.readyState === 1);
 }
 
-function friendInActiveMatch(seated) {
-  const game = seated?.room?.game;
-  if (!game) return false;
-  const phase = game.phase;
-  return phase && phase !== "gameOver";
-}
-
 async function friendsSnapshot(accountId) {
   const list = await accounts.listFriends(accountId);
   return list.map((f) => {
     const seated = rooms.findRoomByAccount(f.id);
     return {
       id: f.id,
-      name: f.displayName || f.name,
-      accountName: f.accountName || f.name,
-      coins: Number(f.coins) || 0,
+      name: f.name,
       online: isAccountOnline(f.id),
       inRoom: Boolean(seated),
-      inGame: friendInActiveMatch(seated),
+      inGame: Boolean(seated?.room?.game),
     };
   });
 }
@@ -229,8 +220,6 @@ function notifyFriendsChanged(accountId) {
   }).catch(() => {});
 }
 
-rooms.setFriendsChangedHandler(notifyFriendsChanged);
-
 async function accountFromMessage(ws, msg) {
   if (ws.accountId) return accounts.getAccount(ws.accountId);
   const token = msg?.accountToken || msg?.token;
@@ -238,15 +227,6 @@ async function accountFromMessage(ws, msg) {
   const account = await accounts.accountForToken(token);
   if (account) bindAccount(ws, account.id);
   return account;
-}
-
-
-async function persistDisplayName(accountId, rawName) {
-  if (!accountId || !rawName || !accounts?.setDisplayName) return;
-  try {
-    await accounts.setDisplayName(accountId, rawName);
-    notifyFriendsChanged(accountId);
-  } catch { /* ignore */ }
 }
 
 async function handle(ws, msg) {
@@ -344,7 +324,6 @@ async function handle(ws, msg) {
       if (started.error) rooms.sendError(ws, started.error);
     }
     rooms.broadcast(result.room);
-    await persistDisplayName(me.id, msg.name || result.player.name);
     notifyFriendsChanged(me.id);
     return;
   }
@@ -367,10 +346,7 @@ async function handle(ws, msg) {
       attach(ws, result.room, result.player);
       rooms.send(ws, { type: "welcome", token: result.player.token, playerId: result.player.id, code: result.room.code });
       rooms.broadcast(result.room);
-      if (account) {
-        await persistDisplayName(account.id, msg.name || result.player.name);
-        notifyFriendsChanged(account.id);
-      }
+      if (account) notifyFriendsChanged(account.id);
       return;
     }
     const { room, player } = rooms.createRoom({
@@ -380,10 +356,7 @@ async function handle(ws, msg) {
     attach(ws, room, player);
     rooms.send(ws, { type: "welcome", token: player.token, playerId: player.id, code: room.code });
     rooms.broadcast(room);
-    if (account) {
-      await persistDisplayName(account.id, msg.name || player.name);
-      notifyFriendsChanged(account.id);
-    }
+    if (account) notifyFriendsChanged(account.id);
     return;
   }
   if (type === "joinRoom") {
@@ -405,10 +378,7 @@ async function handle(ws, msg) {
       reconnected: !!result.reconnected,
     });
     rooms.broadcast(result.room);
-    if (account) {
-      await persistDisplayName(account.id, msg.name || result.player.name);
-      notifyFriendsChanged(account.id);
-    }
+    if (account) notifyFriendsChanged(account.id);
     return;
   }
   if (type === "reconnect") {
@@ -477,27 +447,15 @@ async function handle(ws, msg) {
       result = rooms.usePirateAbility(room, playerId, msg);
       break;
     case "leave": {
-      // Explicit leave always drops the seat immediately (t201u). Disconnect/refresh keeps the 60s grace via detach().
-      const dropSeat = true;
+      const dropSeat = !room.game;
       const accountId = ws.accountId;
-      const code = room.code;
       rooms.leave(room, playerId, { dropSeat });
       ws.playerId = null;
       ws.roomCode = null;
       rooms.send(ws, { type: "left", dropped: dropSeat });
-      const still = rooms.rooms.get(code);
-      if (still) rooms.broadcast(still);
+      rooms.broadcast(room);
       if (accountId) notifyFriendsChanged(accountId);
       return;
-    }
-    case "guestChoice": {
-      result = rooms.guestSettlementChoice(room, playerId, msg.choice);
-      break;
-    }
-    case "like": {
-      result = rooms.sendLike(room, playerId);
-      if (result?.ok) return;
-      break;
     }
     case "ping":
       rooms.send(ws, { type: "pong" });
