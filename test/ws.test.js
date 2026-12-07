@@ -110,7 +110,7 @@ test("two browsers can open a room, bid together, and play a legal trick", async
   const errP = guest.wait((m) => m.type === "error");
   guest.send({ type: "play", cardId: guest.latest.myHand[0].id });
   const err = await errP;
-  assert.match(err.message, /出牌|叫牌|而家/);
+  assert.match(err.message, /出牌|預測|現時/);
 
   const guestSawBid = guest.wait(
     (m) => m.type === "state" && m.phase === "bidding" && m.players.some((p) => p.hasBid && p.bid == null),

@@ -66,7 +66,15 @@ export async function verifyPassword(password, stored) {
 
 function publicAccount(row) {
   if (!row) return null;
-  return { id: row.id, name: row.name, coins: Number(row.coins) || 0 };
+  const accountName = row.name;
+  const displayName = (row.displayName || row.display_name || "").trim();
+  return {
+    id: row.id,
+    name: displayName || accountName,
+    accountName,
+    displayName: displayName || accountName,
+    coins: Number(row.coins) || 0,
+  };
 }
 
 export function newId() {
@@ -99,6 +107,7 @@ export class MemoryStore {
       nameKey: key,
       passwordHash: await hashPassword(pwd.password),
       coins: 0,
+      displayName: "",
     };
     this.accounts.set(id, account);
     this.byName.set(key, id);
@@ -168,6 +177,14 @@ export class MemoryStore {
     return { ok: true, friend: publicAccount(friend) };
   }
 
+  async setDisplayName(accountId, rawName) {
+    const account = this.accounts.get(accountId);
+    if (!account) return { error: "請先登入。" };
+    const cleaned = String(rawName || "").trim().slice(0, 12);
+    account.displayName = cleaned;
+    return { ok: true, account: publicAccount(account) };
+  }
+
   async listFriends(accountId) {
     const ids = this.friends.get(accountId);
     if (!ids) return [];
@@ -182,6 +199,7 @@ CREATE TABLE IF NOT EXISTS accounts (
   name_key TEXT NOT NULL UNIQUE,
   password_hash TEXT NOT NULL,
   coins INTEGER NOT NULL DEFAULT 0,
+  display_name TEXT NOT NULL DEFAULT '',
   created_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 CREATE TABLE IF NOT EXISTS sessions (
@@ -206,6 +224,7 @@ export class PostgresStore {
 
   async migrate() {
     await this.pool.query(SCHEMA);
+    await this.pool.query("ALTER TABLE accounts ADD COLUMN IF NOT EXISTS display_name TEXT NOT NULL DEFAULT ''");
   }
 
   async register(rawName, rawPassword) {
@@ -231,7 +250,7 @@ export class PostgresStore {
       );
       await client.query("INSERT INTO sessions (token, account_id) VALUES ($1, $2)", [token, id]);
       await client.query("COMMIT");
-      return { token, account: { id, name: named.name, coins: 0 } };
+      return { token, account: publicAccount({ id, name: named.name, coins: 0, display_name: "" }) };
     } catch (err) {
       try { await client.query("ROLLBACK"); } catch { /* ignore */ }
       if (err && err.code === "23505") return { error: "此帳號名稱已被使用。" };
@@ -248,7 +267,7 @@ export class PostgresStore {
     if (pwd.error) return { error: "帳號名稱或密碼不正確。" };
     const key = accountNameKey(named.name);
     const { rows } = await this.pool.query(
-      "SELECT id, name, coins, password_hash FROM accounts WHERE name_key = $1",
+      "SELECT id, name, coins, display_name, password_hash FROM accounts WHERE name_key = $1",
       [key],
     );
     const row = rows[0];
@@ -267,7 +286,7 @@ export class PostgresStore {
 
   async accountForToken(token) {
     const { rows } = await this.pool.query(
-      `SELECT a.id, a.name, a.coins
+      `SELECT a.id, a.name, a.coins, a.display_name
          FROM sessions s JOIN accounts a ON a.id = s.account_id
         WHERE s.token = $1`,
       [String(token || "")],
@@ -276,13 +295,13 @@ export class PostgresStore {
   }
 
   async getAccount(id) {
-    const { rows } = await this.pool.query("SELECT id, name, coins FROM accounts WHERE id = $1", [id]);
+    const { rows } = await this.pool.query("SELECT id, name, coins, display_name FROM accounts WHERE id = $1", [id]);
     return publicAccount(rows[0]);
   }
 
   async getByName(rawName) {
     const { rows } = await this.pool.query(
-      "SELECT id, name, coins FROM accounts WHERE name_key = $1",
+      "SELECT id, name, coins, display_name FROM accounts WHERE name_key = $1",
       [accountNameKey(normalizeAccountName(rawName))],
     );
     return publicAccount(rows[0]);
@@ -335,9 +354,19 @@ export class PostgresStore {
     return { ok: true, friend };
   }
 
+  async setDisplayName(accountId, rawName) {
+    const cleaned = String(rawName || "").trim().slice(0, 12);
+    const { rows } = await this.pool.query(
+      "UPDATE accounts SET display_name = $2 WHERE id = $1 RETURNING id, name, coins, display_name",
+      [accountId, cleaned],
+    );
+    if (!rows[0]) return { error: "請先登入。" };
+    return { ok: true, account: publicAccount(rows[0]) };
+  }
+
   async listFriends(accountId) {
     const { rows } = await this.pool.query(
-      `SELECT a.id, a.name, a.coins
+      `SELECT a.id, a.name, a.coins, a.display_name
          FROM friendships f JOIN accounts a ON a.id = f.friend_id
         WHERE f.account_id = $1
         ORDER BY a.name`,

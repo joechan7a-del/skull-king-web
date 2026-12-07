@@ -1075,14 +1075,14 @@ input:focus { border-color: var(--gold); box-shadow: 0 0 0 3px rgba(237, 191, 89
   clip: rect(0, 0, 0, 0);
 }
 .seat.place-left .seat-meta {
-  top: 48px;
+  top: 62px;
   left: 0;
   right: auto;
   transform: translateX(-50%);
   text-align: center;
 }
 .seat.place-right .seat-meta {
-  top: 48px;
+  top: 62px;
   left: 0;
   right: auto;
   transform: translateX(-50%);
@@ -2300,6 +2300,14 @@ button, a, .btn, .btn-text, .sk-play, .sk-wrap, .seat-card, .code, input, .bid-g
   line-height: 0;
   z-index: 16;
 }
+/* t204u: lower only the left/right seat icons */
+.seat.place-left .avatar-wrap,
+.seat.place-right .avatar-wrap {
+  transform: translate(-50%, -50%) translate(
+    calc(var(--card-ux, 0) * 28px),
+    calc(var(--card-uy, 0) * 26px + 22px)
+  );
+}
 .conn-dot {
   position: absolute;
   right: -1px;
@@ -3114,10 +3122,10 @@ body.dragging-card { cursor: grabbing; }
 .pirate-ability-actions .btn { min-width: 72px; }
 .juanita-grid {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 10px;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 8px;
   margin: 0 0 12px;
-  max-height: 48dvh;
+  max-height: 52dvh;
   overflow: auto;
   padding: 2px;
 }
@@ -3271,3 +3279,87 @@ body.dragging-card { cursor: grabbing; }
   color: var(--cream);
   line-height: 1.3;
 }
+
+
+/* ===== c36 friends coins, likes, juanita/dealer helpers (no manga restyle) ===== */
+.friend-coins {
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--gold-soft);
+  background: rgba(237, 191, 89, 0.18);
+  border: 1px solid rgba(237, 191, 89, 0.28);
+  border-radius: 999px;
+  padding: 1px 7px;
+  white-space: nowrap;
+}
+.friend-row {
+  align-items: center;
+}
+.friend-meta {
+  flex-wrap: wrap;
+  gap: 4px 8px;
+}
+
+.like-fab {
+  position: absolute;
+  right: max(10px, env(safe-area-inset-right));
+  bottom: calc(118px + env(safe-area-inset-bottom, 0px));
+  z-index: 46;
+  width: 52px;
+  height: 52px;
+  border-radius: 50%;
+  border: 2px solid rgba(237, 191, 89, 0.55);
+  background: radial-gradient(circle at 35% 30%, #ffe9a8 0%, #edbf59 42%, #b8872a 100%);
+  color: var(--ink);
+  font-weight: 900;
+  font-size: 16px;
+  box-shadow: 0 4px 0 rgba(0,0,0,0.35), 0 8px 18px rgba(0,0,0,0.35);
+}
+.like-fab:active { transform: translateY(2px); box-shadow: 0 2px 0 rgba(0,0,0,0.35), 0 4px 10px rgba(0,0,0,0.3); }
+.like-layer {
+  pointer-events: none;
+  position: absolute;
+  inset: 0;
+  z-index: 55;
+  overflow: hidden;
+}
+.like-burst {
+  position: absolute;
+  right: 18px;
+  bottom: 170px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  animation: like-float 3s ease-out forwards;
+}
+.like-heart {
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: radial-gradient(circle at 30% 30%, #fff3c4, #edbf59 55%, #a86b1c);
+  border: 2px solid rgba(237, 191, 89, 0.7);
+  color: var(--ink);
+  font-weight: 900;
+  box-shadow: 0 6px 16px rgba(0,0,0,0.35);
+}
+.like-name {
+  font-size: 12px;
+  font-weight: 800;
+  color: var(--cream);
+  background: rgba(12, 18, 28, 0.82);
+  border: 1px solid rgba(237, 191, 89, 0.4);
+  border-radius: 999px;
+  padding: 2px 8px;
+}
+@keyframes like-float {
+  0% { transform: translateY(0) scale(0.7); opacity: 0; }
+  12% { transform: translateY(-12px) scale(1); opacity: 1; }
+  70% { opacity: 1; }
+  100% { transform: translateY(-120px) scale(1.05); opacity: 0; }
+}
+
+.pirate-ability-card.juanita-box .pirate-ability-art { display: none; }
+.seat-dealer { display: none !important; }
