@@ -62,7 +62,7 @@ test("the felt keeps a locked mid-trick proportion on every in-game screen", () 
   assert.match(render, /circleTableHTML\(v\)/);
   const dockChunk = render.slice(render.indexOf("table-dock"), render.indexOf("pendingTigress"));
   assert.doesNotMatch(dockChunk, /circleTableHTML/);
-  assert.match(html, /app\.js\?v=c36/);
+  assert.match(html, /app\.js\?v=c37/);
   // overlays must stay out of the table flex flow
   assert.match(css, /\.confirm-bar\s*\{[^}]*position:\s*absolute/s);
   const banner = block(css, ".banner");
@@ -199,7 +199,7 @@ test("trick and round results are overlay dialogs and do not shrink the table", 
   const score = js.slice(js.indexOf("function scoreHTML"), js.indexOf("function renderRules"));
   assert.match(score, /class="overlay center"/);
   assert.match(score, /下一局/);
-  assert.match(html, /app\.js\?v=c36/);
+  assert.match(html, /app\.js\?v=c37/);
 });
 
 test("AI plays and post-win pauses are modestly longer", () => {
@@ -333,9 +333,9 @@ test("rules copy describes the 74-card house deck", () => {
   assert.doesNotMatch(js, /牌組 72 張：/);
 });
 
-test("cache bust is c36 and the site uses a licensed HK webfont", () => {
-  assert.match(html, /app\.js\?v=c36/);
-  assert.match(html, /styles\.css\?v=c36/);
+test("cache bust is c37 and the site uses a licensed HK webfont", () => {
+  assert.match(html, /app\.js\?v=c37/);
+  assert.match(html, /styles\.css\?v=c37/);
   assert.match(html, /fonts\.googleapis\.com/);
   assert.match(html, /Chiron\+Hei\+HK/);
   assert.match(css, /"Chiron Hei HK"/);
@@ -473,8 +473,9 @@ test("preview, hand, and table cards are static still images with no card-art an
 test("the five-player table stays centered and side seat info stays on screen", () => {
   const wrap = block(css, ".circle-wrap");
   assert.match(wrap, /padding:\s*32px 32px 44px/);
-  assert.match(css, /\.circle-wrap \{ padding: 22px 30px 36px; \}/);
-  assert.match(css, /\.circle-wrap \{ padding: 32px 30px 48px; \}/);
+  // c37: short-height no longer rewrites circle-wrap padding; --match-scale keeps proportions
+  assert.doesNotMatch(css, /\.circle-wrap \{ padding: 22px 30px 36px; \}/);
+  assert.doesNotMatch(css, /\.circle-wrap \{ padding: 32px 30px 48px; \}/);
   const fn = js.slice(js.indexOf("function seatRadii"), js.indexOf("function seatRadii") + 500);
   assert.match(fn, /n === 5\) return \{ rx: 34, ry: 36 \}/);
   const left = block(css, ".seat.place-left .seat-meta");
@@ -484,8 +485,9 @@ test("the five-player table stays centered and side seat info stays on screen", 
   assert.match(right, /top:\s*62px/);
   assert.match(right, /translateX\(-50%\)/);
   const screen = block(css, ".table-screen");
-  assert.match(screen, /padding-left:\s*12px/);
-  assert.match(screen, /padding-right:\s*12px/);
+  assert.match(screen, /padding-left:\s*calc\(12px \/ var\(--match-scale/);
+  assert.match(screen, /padding-right:\s*calc\(12px \/ var\(--match-scale/);
+  assert.match(screen, /zoom:\s*var\(--match-scale/);
 });
 
 test("table cards match the local hand size and stay at least 76px", () => {

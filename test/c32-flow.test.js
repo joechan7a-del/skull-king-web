@@ -79,7 +79,7 @@ test("home is vertically scrollable, starts with 開始遊戲, and has no room-c
   assert.doesNotMatch(home, /codeBoxesHTML/);
   assert.doesNotMatch(home, /開房/);
   assert.match(js, /type: "quickStart"/);
-  assert.match(html, /\?v=c36/);
+  assert.match(html, /\?v=c37/);
 });
 
 test("friends use green and gray lights and tapping an online friend invites them from home", () => {

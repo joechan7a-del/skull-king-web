@@ -1,4 +1,5 @@
 :root {
+  --match-scale: 1;
   --ocean-top: #0f2442;
   --ocean-mid: #0a1a30;
   --ocean-bottom: #050d1a;
@@ -460,16 +461,31 @@ input:focus { border-color: var(--gold); box-shadow: 0 0 0 3px rgba(237, 191, 89
 .lobby-actions { flex-shrink: 0; display: flex; flex-direction: column; gap: 8px; padding-top: 8px; }
 .lobby-screen .code-hero { flex-shrink: 0; margin: 4px 0 8px; }
 
-/* Table */
+/* Table — c37: proportional shrink vs iPhone 16 Pro Max reference via --match-scale */
 .table-screen {
   position: relative;
   --dock-reserve: 208px;
   --cue-reserve: 60px;
-  padding-top: calc(6px + var(--safe-top));
-  padding-bottom: calc(6px + var(--safe-bottom));
-  padding-left: 12px;
-  padding-right: 12px;
+  /* Zoom + inverse box so the scaled stage still fills #app (no empty bands). */
+  zoom: var(--match-scale, 1);
+  width: calc(100% / var(--match-scale, 1));
+  height: calc(100% / var(--match-scale, 1));
+  max-height: none;
+  flex: 0 0 auto;
+  align-self: center;
+  /* Safe-area padding is inflated so after zoom it matches the physical inset. */
+  padding-top: calc((6px + var(--safe-top)) / var(--match-scale, 1));
+  padding-bottom: calc((6px + var(--safe-bottom)) / var(--match-scale, 1));
+  padding-left: calc(12px / var(--match-scale, 1));
+  padding-right: calc(12px / var(--match-scale, 1));
   overflow: hidden;
+}
+@supports not (zoom: 1) {
+  .table-screen {
+    zoom: unset;
+    transform: scale(var(--match-scale, 1));
+    transform-origin: top center;
+  }
 }
 .table-top-slot {
   flex: 0 0 var(--cue-reserve);
@@ -2882,29 +2898,16 @@ body.dragging-card { cursor: grabbing; }
   .home-card { padding: 16px 18px; }
 }
 @media (max-height: 700px) {
-  .table-screen { --dock-reserve: 184px; }
+  /* c37: dock-reserve stays at design size; --match-scale handles short viewports */
 }
 @media (max-height: 620px) {
-  .table-screen { --dock-reserve: 160px; }
+  /* c37: in-match sizing left to --match-scale; keep home-only shrinks */
   .brand-cover, .brand-cover img { width: min(88px, 24vw); max-height: min(16svh, 100px); }
   .brand h1 { font-size: 24px; }
   .home-hint { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
   .a2hs-tip { display: none; }
   .footer-note { display: none; }
   .bid-grid button { min-height: 44px; }
-  .circle-wrap { padding: 22px 30px 36px; }
-  .circle-table { --card-in: clamp(60px, 14cqh, 70px); }
-  .circle-table.n-5, .circle-table.n-6 { --card-in: clamp(60px, 14cqh, 68px); }
-  .circle-table, .circle-table.n-5 {
-    --card-rx: clamp(68px, 26cqw, 90px);
-    --card-ry: clamp(58px, 22cqw, 78px);
-  }
-  .seat-card .sk-card, .card-slot { width: 76px; }
-  .circle-table.n-5 .seat-card .sk-card,
-  .circle-table.n-6 .seat-card .sk-card,
-  .circle-table.n-5 .card-slot,
-  .circle-table.n-6 .card-slot { width: 76px; }
-
 }
 
 /* Spread seats and cards into the unused ring around the felt */
@@ -2958,9 +2961,7 @@ body.dragging-card { cursor: grabbing; }
 .seat-card { isolation: isolate; }
 
 @media (max-height: 800px) and (min-height: 621px) {
-  .circle-wrap { padding: 32px 30px 48px; }
-  .circle-table { --card-in: clamp(66px, 15cqh, 78px); }
-  .circle-table.n-5, .circle-table.n-6 { --card-in: clamp(66px, 15cqh, 76px); }
+  /* c37: no circle-wrap/card-in overrides — keep Pro Max proportions via --match-scale */
   .table-status-chip, .last-trick-cue { font-size: 12px; padding: 3px 10px; }
   .my-bid-track { margin: 0 0 4px; }
 }
@@ -3301,6 +3302,7 @@ body.dragging-card { cursor: grabbing; }
 }
 
 .like-fab {
+  /* Inside .table-screen so --match-scale zoom covers it; keep design-size px. */
   position: absolute;
   right: max(10px, env(safe-area-inset-right));
   bottom: calc(118px + env(safe-area-inset-bottom, 0px));

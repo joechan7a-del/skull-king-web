@@ -844,6 +844,20 @@ function dismissSheet(act) {
 let suppressSheetClickUntil = 0;
 let suppressPlayClickUntil = 0;
 
+/** Design reference for in-match proportions: iPhone 16 Pro Max CSS viewport. */
+export const MATCH_DESIGN_WIDTH = 430;
+export const MATCH_DESIGN_HEIGHT = 860;
+export const MATCH_SCALE_MIN = 0.72;
+
+/** Proportional match UI scale vs the Pro Max reference (never upscale). */
+export function computeMatchScale(width, height) {
+  const w = Number(width) || 0;
+  const h = Number(height) || 0;
+  if (w <= 0 || h <= 0) return 1;
+  const raw = Math.min(w / MATCH_DESIGN_WIDTH, h / MATCH_DESIGN_HEIGHT, 1);
+  return Math.max(MATCH_SCALE_MIN, raw);
+}
+
 function syncViewportFrame() {
   const vv = window.visualViewport;
   const h = Math.round(vv?.height || window.innerHeight);
@@ -851,6 +865,8 @@ function syncViewportFrame() {
   const root = document.documentElement;
   root.style.setProperty("--vvh", `${h}px`);
   root.style.setProperty("--vvw", `${w}px`);
+  const matchScale = computeMatchScale(w, h);
+  root.style.setProperty("--match-scale", String(matchScale));
   const inset = vv ? Math.max(0, Math.round(window.innerHeight - vv.height - (vv.offsetTop || 0))) : 0;
   root.style.setProperty("--kb", inset + "px");
   const el = document.activeElement;
@@ -3302,6 +3318,7 @@ function renderTable() {
         ${hand}
       </div>
       ${trickResultOverlayHTML(v)}
+      ${likeButtonHTML(v)}
     </div>
     ${v.pendingTigress ? tigressHTML() : ""}
     ${pirateAbilityHTML(v)}
@@ -3311,7 +3328,7 @@ function renderTable() {
     ${trickLogSheetHTML(v)}
     ${inspectHTML()}
     ${leaveConfirmHTML()}${showCodeHTML(v.code)}
-    ${likeOverlayHTML()}${likeButtonHTML(v)}
+    ${likeOverlayHTML()}
     ${roundSplashHTML()}
     ${confettiHTML()}
     ${toastHTML()}
@@ -3320,12 +3337,13 @@ function renderTable() {
 
 function handOverlap(count) {
   if (count <= 1) return 0;
+  const scale = Number.parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--match-scale")) || 1;
   const width = Math.min(520, window.innerWidth) - 32;
-  const card = window.innerWidth >= 700 ? 84 : 76;
+  const card = (window.innerWidth >= 700 ? 84 : 76) * scale;
   const need = card * count;
   if (need <= width) return 8;
   const overlap = -Math.ceil((need - width) / (count - 1));
-  return Math.max(overlap, -(card - 38));
+  return Math.max(overlap, -(card - 38 * scale));
 }
 
 
@@ -3529,7 +3547,7 @@ function scoreHTML(v) {
 
 function renderRules() {
   const fig = (file, caption) =>
-    `<figure class="rules-card"><img src="/cards/${file}.webp?v=c36" alt="${caption}" width="784" height="1100" /><figcaption>${caption}</figcaption></figure>`;
+    `<figure class="rules-card"><img src="/cards/${file}.webp?v=c37" alt="${caption}" width="784" height="1100" /><figcaption>${caption}</figcaption></figure>`;
   const row = (...items) => `<div class="rules-card-row">${items.join("")}</div>`;
   return `
     ${bannerHTML()}
