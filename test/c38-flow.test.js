@@ -18,12 +18,13 @@ function block(src, selector) {
   return m[1];
 }
 
-test("cache bust is c38", () => {
-  assert.match(html, /app\.js\?v=c38/);
-  assert.match(html, /styles\.css\?v=c38/);
-  assert.match(html, /site\.webmanifest\?v=c38/);
+test("cache bust is c39", () => {
+  assert.match(html, /app\.js\?v=c39/);
+  assert.match(html, /styles\.css\?v=c39/);
+  assert.match(html, /site\.webmanifest\?v=c39/);
+  assert.doesNotMatch(html, /v=c38/);
   assert.doesNotMatch(html, /v=c37/);
-  assert.match(js, /\/cards\/\$\{file\}\.webp\?v=c38/);
+  assert.match(js, /\/cards\/\$\{file\}\.webp\?v=c39/);
 });
 
 test("t222u 讚 button, overlay, and server like broadcast are gone", () => {
@@ -43,7 +44,7 @@ test("t222u 讚 button, overlay, and server like broadcast are gone", () => {
 
 test("t223u circle-table lifts toward the header to close the empty band", () => {
   const table = block(css, ".circle-table");
-  assert.match(table, /transform:\s*translateY\(-70px\)/);
+  assert.match(table, /transform:\s*translateY\(calc\(-1 \* var\(--match-lift/);
   // Relative seat layout and match-scale must remain
   assert.match(css, /--match-scale/);
   assert.match(js, /export function computeMatchScale/);

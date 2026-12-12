@@ -23,10 +23,10 @@ function block(src, sel) {
   return src.slice(start, src.indexOf("}", start) + 1);
 }
 
-test("cache bust is c38", () => {
-  assert.match(html, /app\.js\?v=c38/);
-  assert.match(html, /styles\.css\?v=c38/);
-  assert.match(html, /site\.webmanifest\?v=c38/);
+test("cache bust is c39", () => {
+  assert.match(html, /app\.js\?v=c39/);
+  assert.match(html, /styles\.css\?v=c39/);
+  assert.match(html, /site\.webmanifest\?v=c39/);
   assert.doesNotMatch(html, /v=c35/);
   assert.doesNotMatch(html, /v=c34/);
 });

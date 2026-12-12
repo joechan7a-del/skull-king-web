@@ -34,7 +34,7 @@ test("in-game primary controls overlay a reserved dock and do not shrink the tab
   assert.doesNotMatch(dock, /overflow-y:\s*auto/);
   assert.match(dock, /overflow-y:\s*hidden/);
   assert.match(dock, /position:\s*absolute/);
-  assert.match(dock, /bottom:\s*0/);
+  assert.match(dock, /bottom:\s*var\(--match-lift/);
   const screen = block(css, ".table-screen");
   assert.match(screen, /--dock-reserve/);
   assert.match(screen, /--cue-reserve/);
@@ -62,7 +62,7 @@ test("the felt keeps a locked mid-trick proportion on every in-game screen", () 
   assert.match(render, /circleTableHTML\(v\)/);
   const dockChunk = render.slice(render.indexOf("table-dock"), render.indexOf("pendingTigress"));
   assert.doesNotMatch(dockChunk, /circleTableHTML/);
-  assert.match(html, /app\.js\?v=c38/);
+  assert.match(html, /app\.js\?v=c39/);
   // overlays must stay out of the table flex flow
   assert.match(css, /\.confirm-bar\s*\{[^}]*position:\s*absolute/s);
   const banner = block(css, ".banner");
@@ -191,7 +191,7 @@ test("trick and round results are overlay dialogs and do not shrink the table", 
   assert.match(css, /\.trick-result-overlay/);
   const bar = block(css, ".trick-result-overlay");
   assert.match(bar, /position:\s*absolute/);
-  assert.match(bar, /bottom:\s*var\(--dock-reserve/);
+  assert.match(bar, /bottom:\s*calc\(var\(--dock-reserve/);
   assert.match(bar, /background:\s*none/);
   const winCard = css.slice(css.indexOf(".seat-card.winner .sk-card"));
   assert.match(winCard.slice(0, 500), /scale\(1\.12\)/);
@@ -199,7 +199,7 @@ test("trick and round results are overlay dialogs and do not shrink the table", 
   const score = js.slice(js.indexOf("function scoreHTML"), js.indexOf("function renderRules"));
   assert.match(score, /class="overlay center"/);
   assert.match(score, /下一局/);
-  assert.match(html, /app\.js\?v=c38/);
+  assert.match(html, /app\.js\?v=c39/);
 });
 
 test("AI plays and post-win pauses are modestly longer", () => {
@@ -226,7 +226,7 @@ test("the confirm-to-play bar overlays the dock and does not shrink the table", 
   const dock = block(css, ".table-dock");
   assert.match(dock, /position:\s*absolute/);
   const barParent = block(css, ".table-dock");
-  assert.match(barParent, /bottom:\s*0/);
+  assert.match(barParent, /bottom:\s*var\(--match-lift/);
 });
 
 test("reconnect banner and special-play flourish are overlays and do not shrink the table", () => {
@@ -333,9 +333,9 @@ test("rules copy describes the 74-card house deck", () => {
   assert.doesNotMatch(js, /牌組 72 張：/);
 });
 
-test("cache bust is c38 and the site uses a licensed HK webfont", () => {
-  assert.match(html, /app\.js\?v=c38/);
-  assert.match(html, /styles\.css\?v=c38/);
+test("cache bust is c39 and the site uses a licensed HK webfont", () => {
+  assert.match(html, /app\.js\?v=c39/);
+  assert.match(html, /styles\.css\?v=c39/);
   assert.match(html, /fonts\.googleapis\.com/);
   assert.match(html, /Chiron\+Hei\+HK/);
   assert.match(css, /"Chiron Hei HK"/);

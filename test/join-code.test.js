@@ -36,8 +36,8 @@ test("extractJoinCode reads a pasted share link or a bare code, not a homepage U
   assert.equal(extractJoinCode(";;I;"), "");
 });
 
-test("home no longer uses room-code entry, and cache is c38", () => {
-  assert.match(html, /app\.js\?v=c38/);
+test("home no longer uses room-code entry, and cache is c39", () => {
+  assert.match(html, /app\.js\?v=c39/);
   assert.doesNotMatch(app, /data-act="create">開房/);
   assert.doesNotMatch(app, /function renderHome[\s\S]*codeBoxesHTML/);
   assert.match(app, /data-act="quick-start"/);

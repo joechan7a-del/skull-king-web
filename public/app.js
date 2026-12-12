@@ -3507,7 +3507,7 @@ function scoreHTML(v) {
 
 function renderRules() {
   const fig = (file, caption) =>
-    `<figure class="rules-card"><img src="/cards/${file}.webp?v=c38" alt="${caption}" width="784" height="1100" /><figcaption>${caption}</figcaption></figure>`;
+    `<figure class="rules-card"><img src="/cards/${file}.webp?v=c39" alt="${caption}" width="784" height="1100" /><figcaption>${caption}</figcaption></figure>`;
   const row = (...items) => `<div class="rules-card-row">${items.join("")}</div>`;
   return `
     ${bannerHTML()}

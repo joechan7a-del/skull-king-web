@@ -461,11 +461,12 @@ input:focus { border-color: var(--gold); box-shadow: 0 0 0 3px rgba(237, 191, 89
 .lobby-actions { flex-shrink: 0; display: flex; flex-direction: column; gap: 8px; padding-top: 8px; }
 .lobby-screen .code-hero { flex-shrink: 0; margin: 4px 0 8px; }
 
-/* Table — c37 proportional shrink via --match-scale; c38: lift table to close top empty band */
+/* Table — c37 --match-scale; c38/c39: --match-lift pulls table AND dock together to close empty bands */
 .table-screen {
   position: relative;
   --dock-reserve: 208px;
   --cue-reserve: 60px;
+  --match-lift: 70px;
   /* Zoom + inverse box so the scaled stage still fills #app (no empty bands). */
   zoom: var(--match-scale, 1);
   width: calc(100% / var(--match-scale, 1));
@@ -511,7 +512,8 @@ input:focus { border-color: var(--gold); box-shadow: 0 0 0 3px rgba(237, 191, 89
   position: absolute;
   left: 0;
   right: 0;
-  bottom: 0;
+  /* c39 t223u: rise with the table so the hand closes the lower empty gap */
+  bottom: var(--match-lift, 70px);
   z-index: 18;
   flex: 0 0 auto;
   min-height: 0;
@@ -575,8 +577,8 @@ input:focus { border-color: var(--gold); box-shadow: 0 0 0 3px rgba(237, 191, 89
   margin-inline: auto;
   overflow: visible;
   --card-in: clamp(66px, 15cqh, 80px);
-  /* c38 t223u: pull seats+felt up toward the header to close the empty band */
-  transform: translateY(-70px);
+  /* c38/c39 t223u: pull seats+felt up toward the header */
+  transform: translateY(calc(-1 * var(--match-lift, 70px)));
 }
 .table-felt {
   position: absolute;
@@ -1690,7 +1692,7 @@ input:focus { border-color: var(--gold); box-shadow: 0 0 0 3px rgba(237, 191, 89
   left: 0;
   right: 0;
   top: auto;
-  bottom: var(--dock-reserve, 208px);
+  bottom: calc(var(--dock-reserve, 208px) + var(--match-lift, 70px));
   z-index: 22;
   display: flex;
   justify-content: center;
