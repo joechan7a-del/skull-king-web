@@ -461,7 +461,7 @@ input:focus { border-color: var(--gold); box-shadow: 0 0 0 3px rgba(237, 191, 89
 .lobby-actions { flex-shrink: 0; display: flex; flex-direction: column; gap: 8px; padding-top: 8px; }
 .lobby-screen .code-hero { flex-shrink: 0; margin: 4px 0 8px; }
 
-/* Table — c37: proportional shrink vs iPhone 16 Pro Max reference via --match-scale */
+/* Table — c37 proportional shrink via --match-scale; c38: lift table to close top empty band */
 .table-screen {
   position: relative;
   --dock-reserve: 208px;
@@ -575,6 +575,8 @@ input:focus { border-color: var(--gold); box-shadow: 0 0 0 3px rgba(237, 191, 89
   margin-inline: auto;
   overflow: visible;
   --card-in: clamp(66px, 15cqh, 80px);
+  /* c38 t223u: pull seats+felt up toward the header to close the empty band */
+  transform: translateY(-70px);
 }
 .table-felt {
   position: absolute;
@@ -3282,7 +3284,7 @@ body.dragging-card { cursor: grabbing; }
 }
 
 
-/* ===== c36 friends coins, likes, juanita/dealer helpers (no manga restyle) ===== */
+/* ===== c36 friends coins, juanita/dealer helpers (no manga restyle); c38 removed likes ===== */
 .friend-coins {
   font-size: 11px;
   font-weight: 700;
@@ -3301,67 +3303,6 @@ body.dragging-card { cursor: grabbing; }
   gap: 4px 8px;
 }
 
-.like-fab {
-  /* Inside .table-screen so --match-scale zoom covers it; keep design-size px. */
-  position: absolute;
-  right: max(10px, env(safe-area-inset-right));
-  bottom: calc(118px + env(safe-area-inset-bottom, 0px));
-  z-index: 46;
-  width: 52px;
-  height: 52px;
-  border-radius: 50%;
-  border: 2px solid rgba(237, 191, 89, 0.55);
-  background: radial-gradient(circle at 35% 30%, #ffe9a8 0%, #edbf59 42%, #b8872a 100%);
-  color: var(--ink);
-  font-weight: 900;
-  font-size: 16px;
-  box-shadow: 0 4px 0 rgba(0,0,0,0.35), 0 8px 18px rgba(0,0,0,0.35);
-}
-.like-fab:active { transform: translateY(2px); box-shadow: 0 2px 0 rgba(0,0,0,0.35), 0 4px 10px rgba(0,0,0,0.3); }
-.like-layer {
-  pointer-events: none;
-  position: absolute;
-  inset: 0;
-  z-index: 55;
-  overflow: hidden;
-}
-.like-burst {
-  position: absolute;
-  right: 18px;
-  bottom: 170px;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 4px;
-  animation: like-float 3s ease-out forwards;
-}
-.like-heart {
-  width: 44px;
-  height: 44px;
-  border-radius: 50%;
-  display: grid;
-  place-items: center;
-  background: radial-gradient(circle at 30% 30%, #fff3c4, #edbf59 55%, #a86b1c);
-  border: 2px solid rgba(237, 191, 89, 0.7);
-  color: var(--ink);
-  font-weight: 900;
-  box-shadow: 0 6px 16px rgba(0,0,0,0.35);
-}
-.like-name {
-  font-size: 12px;
-  font-weight: 800;
-  color: var(--cream);
-  background: rgba(12, 18, 28, 0.82);
-  border: 1px solid rgba(237, 191, 89, 0.4);
-  border-radius: 999px;
-  padding: 2px 8px;
-}
-@keyframes like-float {
-  0% { transform: translateY(0) scale(0.7); opacity: 0; }
-  12% { transform: translateY(-12px) scale(1); opacity: 1; }
-  70% { opacity: 1; }
-  100% { transform: translateY(-120px) scale(1.05); opacity: 0; }
-}
 
 .pirate-ability-card.juanita-box .pirate-ability-art { display: none; }
 .seat-dealer { display: none !important; }

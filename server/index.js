@@ -494,11 +494,6 @@ async function handle(ws, msg) {
       result = rooms.guestSettlementChoice(room, playerId, msg.choice);
       break;
     }
-    case "like": {
-      result = rooms.sendLike(room, playerId);
-      if (result?.ok) return;
-      break;
-    }
     case "ping":
       rooms.send(ws, { type: "pong" });
       return;

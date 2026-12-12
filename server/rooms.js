@@ -682,30 +682,6 @@ export class RoomManager {
     return { ok: true, choice: want };
   }
 
-  sendLike(room, playerId) {
-    if (!room.game) return { error: "遊戲尚未開始。" };
-    if (room.game.phase === PHASE.GAME_OVER || room.game.phase === "gameOver") {
-      return { error: "完場後不可讚。" };
-    }
-    const human = room.humans.find((h) => h.id === playerId)
-      || room.game.players.find((p) => p.id === playerId);
-    if (!human) return { error: "找不到此玩家。" };
-    const payload = {
-      type: "like",
-      playerId,
-      name: human.name,
-      at: Date.now(),
-    };
-    this.broadcastRaw(room, payload);
-    return { ok: true };
-  }
-
-  broadcastRaw(room, payload) {
-    for (const h of room.humans) {
-      if (h.ws && h.connected) this.send(h.ws, payload);
-    }
-  }
-
   findRoomByAccount(accountId) {
     if (!accountId) return null;
     for (const room of this.rooms.values()) {

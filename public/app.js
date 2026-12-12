@@ -141,7 +141,6 @@ const state = {
   account: null,
   friends: [],
   invite: null,
-  likeBursts: [],
   accountForm: "closed",
   accountNameDraft: "",
   authPasswordDraft: "",
@@ -1416,34 +1415,6 @@ function setToken(token, code) {
   if (code) localStorage.setItem(ROOM_KEY, code);
 }
 
-function pushLikeBurst(name) {
-  const id = `like-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
-  state.likeBursts = [...(state.likeBursts || []), { id, name: name || "玩家", at: Date.now() }];
-  render();
-  setTimeout(() => {
-    state.likeBursts = (state.likeBursts || []).filter((x) => x.id !== id);
-    render();
-  }, 3000);
-}
-
-function pushLocalLike(name) {
-  pushLikeBurst(name);
-}
-
-function likeOverlayHTML() {
-  const bursts = state.likeBursts || [];
-  if (!bursts.length) return "";
-  return `<div class="like-layer" aria-live="polite">${bursts.map((b) =>
-    `<div class="like-burst" data-id="${escapeHtml(b.id)}"><span class="like-heart" aria-hidden="true">讚</span><span class="like-name">${escapeHtml(b.name)}</span></div>`
-  ).join("")}</div>`;
-}
-
-function likeButtonHTML(v) {
-  if (!v?.inGame) return "";
-  if (v.phase === "gameOver" || v.phase === "lobby") return "";
-  return `<button type="button" class="like-fab" data-act="send-like" aria-label="讚">讚</button>`;
-}
-
 function showToast(msg, { defer = false } = {}) {
   state.toast = msg;
   clearTimeout(state.toastTimer);
@@ -1619,10 +1590,6 @@ function onMessage(msg) {
   }
   if (msg.type === "guestChoice") {
     showToast(msg.message || `${msg.name || "好友"}已作出選擇`);
-    return;
-  }
-  if (msg.type === "like") {
-    pushLikeBurst(msg.name || "玩家");
     return;
   }
   if (msg.type === "invite") {
@@ -2112,11 +2079,6 @@ app.addEventListener("click", (e) => {
   else if (act === "guest-home") {
     send({ type: "guestChoice", choice: "home" });
     goHome({ clearToken: true });
-    return;
-  }
-  else if (act === "send-like") {
-    send({ type: "like" });
-    pushLocalLike(state.view?.players?.find((p) => p.id === state.view?.yourId)?.name || state.name || "你");
     return;
   }
 });
@@ -3318,7 +3280,6 @@ function renderTable() {
         ${hand}
       </div>
       ${trickResultOverlayHTML(v)}
-      ${likeButtonHTML(v)}
     </div>
     ${v.pendingTigress ? tigressHTML() : ""}
     ${pirateAbilityHTML(v)}
@@ -3328,7 +3289,6 @@ function renderTable() {
     ${trickLogSheetHTML(v)}
     ${inspectHTML()}
     ${leaveConfirmHTML()}${showCodeHTML(v.code)}
-    ${likeOverlayHTML()}
     ${roundSplashHTML()}
     ${confettiHTML()}
     ${toastHTML()}
@@ -3547,7 +3507,7 @@ function scoreHTML(v) {
 
 function renderRules() {
   const fig = (file, caption) =>
-    `<figure class="rules-card"><img src="/cards/${file}.webp?v=c37" alt="${caption}" width="784" height="1100" /><figcaption>${caption}</figcaption></figure>`;
+    `<figure class="rules-card"><img src="/cards/${file}.webp?v=c38" alt="${caption}" width="784" height="1100" /><figcaption>${caption}</figcaption></figure>`;
   const row = (...items) => `<div class="rules-card-row">${items.join("")}</div>`;
   return `
     ${bannerHTML()}

@@ -25,12 +25,13 @@ function computeMatchScale(width, height, designW = 430, designH = 860, min = 0.
   return Math.max(min, raw);
 }
 
-test("cache bust is c37", () => {
-  assert.match(html, /app\.js\?v=c37/);
-  assert.match(html, /styles\.css\?v=c37/);
-  assert.match(html, /site\.webmanifest\?v=c37/);
+test("cache bust is c38", () => {
+  assert.match(html, /app\.js\?v=c38/);
+  assert.match(html, /styles\.css\?v=c38/);
+  assert.match(html, /site\.webmanifest\?v=c38/);
+  assert.doesNotMatch(html, /v=c37/);
   assert.doesNotMatch(html, /v=c36/);
-  assert.match(js, /\/cards\/\$\{file\}\.webp\?v=c37/);
+  assert.match(js, /\/cards\/\$\{file\}\.webp\?v=c38/);
 });
 
 test("t217u/t218u match scale uses Pro Max reference and never upscales", () => {
@@ -77,13 +78,13 @@ test("t217u/t218u short-height media queries no longer rewrite circle proportion
   assert.doesNotMatch(chunk800, /--card-in/);
 });
 
-test("t217u like-fab stays inside the scaled table-screen", () => {
+test("t222u like controls are absent from the scaled table-screen", () => {
   const render = js.slice(js.indexOf("function renderTable"), js.indexOf("function handOverlap"));
-  const closeIdx = render.lastIndexOf("</div>");
-  const likeIdx = render.indexOf("likeButtonHTML");
-  assert.ok(likeIdx > 0 && likeIdx < closeIdx, "like button should be before table-screen closes");
-  assert.match(render, /likeButtonHTML\(v\)/);
-  assert.doesNotMatch(render, /likeOverlayHTML\(\)\}?\$\{likeButtonHTML/);
+  assert.doesNotMatch(render, /likeButtonHTML/);
+  assert.doesNotMatch(render, /likeOverlayHTML/);
+  assert.doesNotMatch(render, /like-fab/);
+  assert.doesNotMatch(js, /like-fab/);
+  assert.doesNotMatch(css, /\.like-fab/);
 });
 
 test("c37 does not restore manga restyle", () => {

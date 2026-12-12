@@ -23,10 +23,10 @@ function block(src, sel) {
   return src.slice(start, src.indexOf("}", start) + 1);
 }
 
-test("cache bust is c37", () => {
-  assert.match(html, /app\.js\?v=c37/);
-  assert.match(html, /styles\.css\?v=c37/);
-  assert.match(html, /site\.webmanifest\?v=c37/);
+test("cache bust is c38", () => {
+  assert.match(html, /app\.js\?v=c38/);
+  assert.match(html, /styles\.css\?v=c38/);
+  assert.match(html, /site\.webmanifest\?v=c38/);
   assert.doesNotMatch(html, /v=c35/);
   assert.doesNotMatch(html, /v=c34/);
 });
@@ -67,13 +67,17 @@ test("t199u dealer badge is not shown", () => {
   assert.match(css, /\.seat-dealer \{ display: none/);
 });
 
-test("t200u like button and ~3s animation exist", () => {
-  assert.match(js, /like-fab/);
-  assert.match(js, /send-like/);
-  assert.match(js, /pushLikeBurst/);
-  assert.match(css, /like-float 3s/);
+test("t200u/t222u like button and animation are removed", () => {
+  assert.doesNotMatch(js, /like-fab/);
+  assert.doesNotMatch(js, /send-like/);
+  assert.doesNotMatch(js, /pushLikeBurst/);
+  assert.doesNotMatch(js, /likeButtonHTML/);
+  assert.doesNotMatch(css, /like-float/);
+  assert.doesNotMatch(css, /\.like-fab/);
   const rooms = readFileSync(join(root, "server/rooms.js"), "utf8");
-  assert.match(rooms, /sendLike/);
+  assert.doesNotMatch(rooms, /sendLike/);
+  const index = readFileSync(join(root, "server/index.js"), "utf8");
+  assert.doesNotMatch(index, /case "like"/);
 });
 
 test("t201u explicit leave drops the seat; empty humans abandon without scoring", async () => {
