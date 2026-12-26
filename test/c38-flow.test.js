@@ -19,12 +19,12 @@ function block(src, selector) {
 }
 
 test("cache bust is c39", () => {
-  assert.match(html, /app\.js\?v=c39/);
-  assert.match(html, /styles\.css\?v=c39/);
-  assert.match(html, /site\.webmanifest\?v=c39/);
+  assert.match(html, /app\.js\?v=c40/);
+  assert.match(html, /styles\.css\?v=c40/);
+  assert.match(html, /site\.webmanifest\?v=c40/);
   assert.doesNotMatch(html, /v=c38/);
   assert.doesNotMatch(html, /v=c37/);
-  assert.match(js, /\/cards\/\$\{file\}\.webp\?v=c39/);
+  assert.match(js, /\/cards\/\$\{file\}\.webp\?v=c40/);
 });
 
 test("t222u 讚 button, overlay, and server like broadcast are gone", () => {

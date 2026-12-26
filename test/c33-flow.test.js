@@ -25,9 +25,9 @@ function extract(fn) {
 }
 
 test("cache bust is c39 on html, css, js, and manifest", () => {
-  assert.match(html, /app\.js\?v=c39/);
-  assert.match(html, /styles\.css\?v=c39/);
-  assert.match(html, /site\.webmanifest\?v=c39/);
+  assert.match(html, /app\.js\?v=c40/);
+  assert.match(html, /styles\.css\?v=c40/);
+  assert.match(html, /site\.webmanifest\?v=c40/);
   assert.doesNotMatch(html, /v=c32/);
 });
 
@@ -130,7 +130,7 @@ test("formal shorter rules include real card pictures and last-trick ability wor
   const rules = extract("renderRules");
   assert.match(rules, /本遊戲共三局/);
   assert.match(rules, /第三局各發八張/);
-  assert.match(rules, /\/cards\/\$\{file\}\.webp\?v=c39/);
+  assert.match(rules, /\/cards\/\$\{file\}\.webp\?v=c40/);
   assert.match(rules, /fig\("skullKing"/);
   assert.match(rules, /fig\("pirate-0"/);
   assert.match(rules, /fig\("yellow-14"/);

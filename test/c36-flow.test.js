@@ -24,9 +24,9 @@ function block(src, sel) {
 }
 
 test("cache bust is c39", () => {
-  assert.match(html, /app\.js\?v=c39/);
-  assert.match(html, /styles\.css\?v=c39/);
-  assert.match(html, /site\.webmanifest\?v=c39/);
+  assert.match(html, /app\.js\?v=c40/);
+  assert.match(html, /styles\.css\?v=c40/);
+  assert.match(html, /site\.webmanifest\?v=c40/);
   assert.doesNotMatch(html, /v=c35/);
   assert.doesNotMatch(html, /v=c34/);
 });

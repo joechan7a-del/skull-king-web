@@ -62,7 +62,7 @@ test("the felt keeps a locked mid-trick proportion on every in-game screen", () 
   assert.match(render, /circleTableHTML\(v\)/);
   const dockChunk = render.slice(render.indexOf("table-dock"), render.indexOf("pendingTigress"));
   assert.doesNotMatch(dockChunk, /circleTableHTML/);
-  assert.match(html, /app\.js\?v=c39/);
+  assert.match(html, /app\.js\?v=c40/);
   // overlays must stay out of the table flex flow
   assert.match(css, /\.confirm-bar\s*\{[^}]*position:\s*absolute/s);
   const banner = block(css, ".banner");
@@ -199,7 +199,7 @@ test("trick and round results are overlay dialogs and do not shrink the table", 
   const score = js.slice(js.indexOf("function scoreHTML"), js.indexOf("function renderRules"));
   assert.match(score, /class="overlay center"/);
   assert.match(score, /下一局/);
-  assert.match(html, /app\.js\?v=c39/);
+  assert.match(html, /app\.js\?v=c40/);
 });
 
 test("AI plays and post-win pauses are modestly longer", () => {
@@ -334,8 +334,8 @@ test("rules copy describes the 74-card house deck", () => {
 });
 
 test("cache bust is c39 and the site uses a licensed HK webfont", () => {
-  assert.match(html, /app\.js\?v=c39/);
-  assert.match(html, /styles\.css\?v=c39/);
+  assert.match(html, /app\.js\?v=c40/);
+  assert.match(html, /styles\.css\?v=c40/);
   assert.match(html, /fonts\.googleapis\.com/);
   assert.match(html, /Chiron\+Hei\+HK/);
   assert.match(css, /"Chiron Hei HK"/);

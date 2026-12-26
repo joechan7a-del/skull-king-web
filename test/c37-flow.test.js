@@ -26,12 +26,12 @@ function computeMatchScale(width, height, designW = 430, designH = 860, min = 0.
 }
 
 test("cache bust is c39", () => {
-  assert.match(html, /app\.js\?v=c39/);
-  assert.match(html, /styles\.css\?v=c39/);
-  assert.match(html, /site\.webmanifest\?v=c39/);
+  assert.match(html, /app\.js\?v=c40/);
+  assert.match(html, /styles\.css\?v=c40/);
+  assert.match(html, /site\.webmanifest\?v=c40/);
   assert.doesNotMatch(html, /v=c37/);
   assert.doesNotMatch(html, /v=c36/);
-  assert.match(js, /\/cards\/\$\{file\}\.webp\?v=c39/);
+  assert.match(js, /\/cards\/\$\{file\}\.webp\?v=c40/);
 });
 
 test("t217u/t218u match scale uses Pro Max reference and never upscales", () => {

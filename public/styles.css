@@ -96,7 +96,7 @@ input:focus { border-color: var(--gold); box-shadow: 0 0 0 3px rgba(237, 191, 89
 
 /* Home */
 .home { justify-content: flex-start; text-align: center; gap: 8px; overflow-x: hidden; overflow-y: auto; -webkit-overflow-scrolling: touch; overscroll-behavior: contain; }
-.brand { padding-top: 12px; flex: 0 1 auto; min-height: 0; position: relative; z-index: 1; margin-bottom: 4px; }
+.brand { padding-top: 12px; flex: 0 0 auto; min-height: 0; position: relative; z-index: 1; margin-bottom: 4px; }
 .brand-cover {
   width: min(132px, 34vw);
   max-height: min(22svh, 160px);
